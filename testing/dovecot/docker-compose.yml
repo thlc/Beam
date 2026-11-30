@@ -4,4 +4,6 @@ services:
     container_name: beam-imap-test
     ports:
       - "1143:143"
+    environment:
+      - SEED_BULK=${SEED_BULK:-}
     restart: unless-stopped
