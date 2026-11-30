@@ -85,6 +85,7 @@ public:
 	status_t Archive(BMessage* archive, bool deep = true) const;
 
 	static const char* const AUTH_LOGIN;
+	static const char* const AUTH_PLAIN;
 
 	static const char* const nType;
 

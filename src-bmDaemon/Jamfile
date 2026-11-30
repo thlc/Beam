@@ -4,11 +4,15 @@ SubDir TOP src-bmDaemon ;
 SubDirHdrs $(TOP) src-bmBase ;
 SubDirHdrs $(TOP) src-bmRegexx ;
 SubDirHdrs $(TOP) src-bmMailKit ;
+SubDirHdrs $(TOP) src-bmDaemon imap ;
 
 SubDirSysHdrs $(COMMON_FOLDER)/include ;
 # </pe-inc>
 
 DEFINES += BM_BUILDING_BMDAEMON ;
+
+# protocol engine sources live in imap/, objects stay in this dir
+SEARCH_SOURCE += [ FDirName $(SUBDIR) imap ] ;
 
 # <pe-src>
 SharedLibrary bmDaemon.so : 
@@ -19,6 +23,10 @@ SharedLibrary bmDaemon.so :
 	BmNetJobModel.cpp
 	BmNetUtil.cpp
 	BmSmtp.cpp
+	BmImapClient.cpp
+	ImapConnection.cpp
+	ImapParser.cpp
+	ImapUtil.cpp
 	: 	
 		bmBase.so bmRegexx.so bmMailKit.so
 		$(STDC++LIB) $(LIBNETAPI) be

@@ -5,6 +5,7 @@ SubDirHdrs $(TOP) src-bmBase ;
 SubDirHdrs $(TOP) src-bmRegexx ;
 SubDirHdrs $(TOP) src-bmMailKit ;
 SubDirHdrs $(TOP) src-bmDaemon ;
+SubDirHdrs $(TOP) src-bmDaemon imap ;
 SubDirHdrs $(TOP) src-bmGuiBase ;
 SubDirHdrs $(TOP) src-deskbarItem ;
 

@@ -28,6 +28,7 @@ using namespace regexx;
 \********************************************************************************/
 
 const char* const BmImapAccount::AUTH_LOGIN = "LOGIN";
+const char* const BmImapAccount::AUTH_PLAIN = "PLAIN";
 
 const char* const BmImapAccount::nType = "IMAP";
 
@@ -393,7 +394,7 @@ BmImapAccount::GetSupportedAuthTypes(vector<BmString>& outList) const
 {
 	outList.push_back(AUTH_AUTO);
 	outList.push_back(AUTH_CRAM_MD5);
-	outList.push_back(AUTH_DIGEST_MD5);
+	outList.push_back(AUTH_PLAIN);
 	outList.push_back(AUTH_LOGIN);
 	outList.push_back(AUTH_NONE);
 }

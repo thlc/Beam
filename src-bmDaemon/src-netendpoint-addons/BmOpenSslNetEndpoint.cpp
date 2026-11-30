@@ -349,6 +349,11 @@ BmOpenSslNetEndpoint::StartEncryption(const char* encType)
 		return B_ERROR;
 	}
 
+	// SNI: required by servers hosting several certificates on one address
+	BmString serverName = mAdditionalInfo.FindString(MSG_SERVER_NAME);
+	if (serverName.Length())
+		SSL_set_tlsext_host_name(mSSL, serverName.String());
+
 	// connect
 	_ClearErrorState();
 	if ((result = SSL_connect(mSSL)) != 1) {
@@ -448,9 +453,10 @@ BmOpenSslNetEndpoint::Receive(void* buffer, size_t size, int flags)
 bool
 BmOpenSslNetEndpoint::IsDataPending(bigtime_t timeout)
 {
-	// TODO: We might actually need to do something here. Data pending on
-	// the socket doesn't mean that we could also read something from the
-	// SSL connection.
+	// OpenSSL may already hold decrypted data that is no longer visible
+	// on the socket:
+	if (mSSL && SSL_pending(mSSL) > 0)
+		return true;
 	return inherited::IsDataPending(timeout);
 }
 
@@ -814,13 +820,14 @@ BmOpenSslNetEndpoint::_PostHandshakeCheck()
 		// id, we compute the certificate fingerprint and use it for that purpose:
 		BmString certID = _FingerprintForCert(cert);
 		BmString acceptedCertID = mAdditionalInfo.FindString(MSG_ACCEPTED_CERT_ID);
-		if (certID == acceptedCertID)
+		if (certID == acceptedCertID) {
+			X509_free(cert);
 			return X509_V_OK;
+		}
 
 		result = (status_t)SSL_get_verify_result(mSSL);
 		BmString namesFoundInCert;
 		bool hostVerified = _VerifyHostname(cert, serverName, namesFoundInCert);
-		X509_free(cert);
 		if (!hostVerified) {
 			mVerificationError << "   The given hostname\n"
 							   << "      " << serverName << "\n"
@@ -858,6 +865,7 @@ BmOpenSslNetEndpoint::_PostHandshakeCheck()
 			}
 			_ClearErrorState();
 		}
+		X509_free(cert);
 	}
 	return result;
 }

@@ -27,7 +27,7 @@
 #include "BmFilterChain.h"
 #include "BmGuiUtil.h"
 #include "BmIdentity.h"
-#include "BmImap.h"
+#include "BmImapClient.h"
 #include "BmImapAccount.h"
 #include "BmLogHandler.h"
 #include "BmMail.h"
@@ -747,12 +747,17 @@ BmPrefsRecvMailView::MessageReceived(BMessage* msg)
 					BmString encryptionType;
 					BmImapAccount* imapAcc = dynamic_cast<BmImapAccount*>(mCurrAcc.Get());
 					if (imapAcc) {
-						BmRef<BmImap> imap(new BmImap(mCurrAcc->Key(), imapAcc));
-						imap->StartJobInThisThread(BmImap::BM_CHECK_CAPABILITIES_JOB);
-						suggestedAuthType = imap->SuggestAuthType();
-						if (imap->SupportsTLS())
-							// if server supports STARTTLS, we use it:
-							encryptionType = BmImapAccount::ENCR_STARTTLS;
+						try {
+							BmImapClient client(imapAcc, BmString("IMAP_") << imapAcc->Key());
+							BmImapClient::ProbeResult probe = client.Probe();
+							suggestedAuthType = probe.suggestedAuth;
+							encryptionType = probe.suggestedEncryption;
+						} catch (imap::Error& e) {
+							BmString text("Could not check the server:\n\n");
+							text << e.what();
+							ShowAlertWithType(text, B_WARNING_ALERT);
+							break;
+						}
 					}
 					if (suggestedAuthType.Length())
 						mAuthControl->MarkItem(suggestedAuthType.String());
