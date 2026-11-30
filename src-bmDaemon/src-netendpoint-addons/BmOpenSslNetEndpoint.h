@@ -51,7 +51,6 @@ private:
 	status_t _FetchClientCertificateAndKey(SSL* ssl, X509** x509, EVP_PKEY** pkey);
 	BmString _FingerprintForCert(X509* cert);
 	int _FetchVerificationError(X509_STORE_CTX* store);
-	bool _MatchHostname(const BmString& hostname, const BmString& pattern);
 	bool _VerifyHostname(X509* cert, const BmString& hostname, BmString& namesFoundInCert);
 	BmString _CertAsString(X509* cert);
 	void _ClearErrorState();

@@ -86,7 +86,8 @@ WatchNode(const node_ref* node, uint32 flags, BHandler* handler)
 		// try again, this time with more node monitors
 		result = watch_node(node, flags, target);
 	}
-	if (result != B_OK)
+	// stopping to watch a file that has been deleted already is fine
+	if (result != B_OK && !(flags == B_STOP_WATCHING && result == B_BAD_VALUE))
 		BM_LOGERR(BmString("Failed to monitor a node: ") << strerror(result));
 	return result;
 }

@@ -9,6 +9,7 @@
 #include <algorithm>
 
 #include "BmImapAccount.h"
+#include "BmRecvAccount.h"
 #include "BmLogHandler.h"
 #include "BmNetEndpoint.h"
 #include "BmNetEndpointRoster.h"
@@ -216,8 +217,12 @@ BmImapClient::Open(const BmString& password)
 {
 	Connect(false);
 	BmString certID = mTransport->NewAcceptedCertID();
-	if (certID.Length() && certID != mAccount->AcceptedCertID())
+	if (certID.Length() && certID != mAccount->AcceptedCertID()) {
+		// the user accepted the certificate permanently: persist right away
 		mAccount->AcceptedCertID(certID);
+		TheRecvAccountList->MarkAsChanged();
+		TheRecvAccountList->Store();
+	}
 
 	BmString auth = mAccount->AuthMethod();
 	if (auth == BmImapAccount::AUTH_NONE)
@@ -240,6 +245,9 @@ BmImapClient::Probe()
 {
 	ProbeResult result;
 	Connect(true);
+	BmString certID = mTransport->NewAcceptedCertID();
+	if (certID.Length() && certID != mAccount->AcceptedCertID())
+		mAccount->AcceptedCertID(certID);
 	result.startTls = mTransport->IsSecure()
 					  && mAccount->EncryptionType().ICompare(BmImapAccount::ENCR_TLS) != 0
 					  && mAccount->EncryptionType().ICompare(BmImapAccount::ENCR_SSL) != 0;
