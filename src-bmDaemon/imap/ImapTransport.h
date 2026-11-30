@@ -60,6 +60,13 @@ public:
 	explicit ByeError(const std::string& what) : NetworkError(what) {}
 };
 
+// Authentication failed or was cancelled: retrying without user
+// interaction is pointless.
+class AuthError : public Error {
+public:
+	explicit AuthError(const std::string& what) : Error(what) {}
+};
+
 // A command completed with NO or BAD; the connection is still usable.
 class CommandError : public Error {
 public:

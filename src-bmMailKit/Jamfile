@@ -24,6 +24,7 @@ SharedLibrary bmMailKit.so :
 	BmFilterChain.cpp
 	BmIdentity.cpp
 	BmImapAccount.cpp
+	BmImapBridge.cpp
 	BmMail.cpp
 	BmMailFactory.cpp
 	BmMailFilter.cpp

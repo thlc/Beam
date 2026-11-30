@@ -1,20 +1,28 @@
 # Portable IMAP engine tests. Run on Linux or Haiku:
-#   make -C src-tests/imap check                       (unit tests)
+#   make -C src-tests/imap check                            (unit tests)
 #   IMAP_TEST_HOST=localhost make -C src-tests/imap check   (+ live Dovecot tests)
 ENGINE := ../../src-bmDaemon/imap
 CXX ?= g++
-CXXFLAGS ?= -std=gnu++14 -Wall -Wextra -Werror -Wno-unused-parameter -g -O1 -fsanitize=address,undefined
+CXXFLAGS ?= -std=gnu++14 -Wall -Wextra -Werror -Wno-unused-parameter -Wno-unused-result -g -O1 -fsanitize=address,undefined -pthread
 CPPFLAGS += -I$(ENGINE) -I.
 
-SRCS := $(ENGINE)/ImapParser.cpp $(ENGINE)/ImapUtil.cpp $(ENGINE)/ImapConnection.cpp ImapEngineTest.cpp
+CORE := $(ENGINE)/ImapParser.cpp $(ENGINE)/ImapUtil.cpp $(ENGINE)/ImapConnection.cpp
+SESSION := $(CORE) $(ENGINE)/ImapState.cpp $(ENGINE)/ImapSession.cpp
+HEADERS := $(wildcard $(ENGINE)/*.h) TestTransports.h
 
-ImapEngineTest: $(SRCS) $(wildcard $(ENGINE)/*.h) TestTransports.h
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -o $@ $(SRCS)
+all: ImapEngineTest ImapSessionTest
 
-check: ImapEngineTest
+ImapEngineTest: $(CORE) ImapEngineTest.cpp $(HEADERS)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -o $@ $(CORE) ImapEngineTest.cpp $(LDLIBS)
+
+ImapSessionTest: $(SESSION) ImapSessionTest.cpp $(HEADERS)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -o $@ $(SESSION) ImapSessionTest.cpp $(LDLIBS)
+
+check: all
 	./ImapEngineTest
+	./ImapSessionTest
 
 clean:
-	rm -f ImapEngineTest
+	rm -f ImapEngineTest ImapSessionTest
 
-.PHONY: check clean
+.PHONY: all check clean

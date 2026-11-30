@@ -9,6 +9,8 @@
 #include <algorithm>
 
 #include <Alert.h>
+
+#include <thread>
 #include <Beep.h>
 #include <Deskbar.h>
 #include <Roster.h>
@@ -32,6 +34,8 @@ using namespace regexx;
 #include "BmGuiRoster.h"
 #include "BmIdentity.h"
 #include "BmImapAccount.h"
+#include "BmImapBridge.h"
+#include "BmImapSessionManager.h"
 #include "BmJobStatusWin.h"
 #include "BmLogHandler.h"
 #include "BmMailEditWin.h"
@@ -831,6 +835,20 @@ BeamApplication::Run()
 		BM_LOG(BM_LogApp, BmString("Showing main window."));
 		TheMainWindow->Show();
 
+		TheImapSessionManager = new BmImapSessionManager();
+		TheImapSessionManager->SetStatusTarget(BMessenger(TheMainWindow));
+		TheImapBridge = TheImapSessionManager;
+		// sessions need the account list and the folder list to be loaded:
+		std::thread([]() {
+			for (int i = 0; i < 300; ++i) {
+				if (TheRecvAccountList->InitCheck() == B_OK && TheMailFolderList->InitCheck() == B_OK
+					&& TheMailFolderList->TopFolder())
+					break;
+				snooze(100 * 1000);
+			}
+			TheImapSessionManager->StartAll();
+		}).detach();
+
 		tid = inherited::Run();
 
 		ThePrefs->Store();
@@ -930,6 +948,13 @@ BeamApplication::QuitRequested()
 			TheMailMonitor->UnlockLooper();
 			mIsQuitting = false;
 		} else {
+			if (TheImapSessionManager) {
+				// sessions may wait for the mail monitor, don't hold its lock
+				TheMailMonitor->UnlockLooper();
+				TheImapBridge = NULL;
+				TheImapSessionManager->StopAll();
+				TheMailMonitor->LockLooper();
+			}
 			TheStoredActionFlusher->Quit();
 			TheMailMonitor->Quit();
 			for (int32 i = count - 1; i >= 0; --i) {

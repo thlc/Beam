@@ -213,6 +213,34 @@ struct BmTextPart {
 };
 
 /*------------------------------------------------------------------------------*\
+	IsEightBitUtf8( text)
+		-	true if text contains non-ASCII bytes that all form valid UTF-8
+\*------------------------------------------------------------------------------*/
+static bool
+IsEightBitUtf8(const BmString& text)
+{
+	const unsigned char* p = (const unsigned char*)text.String();
+	const unsigned char* end = p + text.Length();
+	bool eightBit = false;
+	while (p < end) {
+		if (*p < 0x80) {
+			++p;
+			continue;
+		}
+		eightBit = true;
+		int extra = (*p & 0xE0) == 0xC0 ? 1 : (*p & 0xF0) == 0xE0 ? 2 : (*p & 0xF8) == 0xF0 ? 3 : -1;
+		if (extra < 0 || end - p <= extra)
+			return false;
+		for (int k = 1; k <= extra; ++k) {
+			if ((p[k] & 0xC0) != 0x80)
+				return false;
+		}
+		p += extra + 1;
+	}
+	return eightBit;
+}
+
+/*------------------------------------------------------------------------------*\
 	()
 		-
 \*------------------------------------------------------------------------------*/
@@ -317,6 +345,9 @@ BmEncoding::ConvertHeaderPartToUTF8(
 			GetPreferredCharsets(charsetVect, textPart.charset);
 		else
 			charsetVect.push_back(textPart.charset);
+		// RFC 6532: raw 8-bit header text is UTF-8 nowadays
+		if (textPart.encodingStyle == "" && IsEightBitUtf8(textPart.text))
+			charsetVect.insert(charsetVect.begin(), "utf-8");
 		BmString charset;
 		for (uint32 i = 0; i < charsetVect.size(); ++i) {
 			charset = charsetVect[i];

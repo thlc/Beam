@@ -13,6 +13,9 @@
 #include <File.h>
 #include <InterfaceKit.h>
 #include <Message.h>
+
+#include <map>
+
 #include "BmString.h"
 
 #include <layout-all.h>
@@ -36,6 +39,7 @@
 #include "BmMenuControl.h"
 #include "BmMenuController.h"
 #include "BmMsgTypes.h"
+#include "BmImapSessionManager.h"
 #include "BmPrefs.h"
 #include "BmRecvAccount.h"
 #include "BmResources.h"
@@ -365,6 +369,19 @@ BmMainWindow::MessageReceived(BMessage* msg)
 	try {
 		static int32 jobNum = 1;
 		switch (msg->what) {
+			case BM_IMAP_STATUS:
+			{
+				// show the state of the IMAP sessions in the title bar
+				static std::map<BmString, BmString> states;
+				BmString account = msg->FindString("bm:account");
+				states[account] = msg->FindString("bm:text");
+				BmString title("Beam");
+				for (std::map<BmString, BmString>::const_iterator it = states.begin();
+					 it != states.end(); ++it)
+					title << "  " B_UTF8_BULLET "  " << it->first << ": " << it->second;
+				SetTitle(title.String());
+				break;
+			}
 			case BMM_NEW_MAIL:
 			case BMM_CHECK_MAIL:
 			case BMM_CHECK_ALL:

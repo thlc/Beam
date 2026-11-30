@@ -1,0 +1,116 @@
+/*
+ * Copyright 2026, project beam.
+ * All rights reserved. Distributed under the terms of the GNU GPL v2.
+ */
+#ifndef _ImapState_h
+#define _ImapState_h
+
+#include <stdint.h>
+
+#include <deque>
+#include <map>
+#include <mutex>
+#include <string>
+#include <vector>
+
+#include "ImapConnection.h"
+
+namespace imap {
+
+struct MailboxState {
+	MailboxState() : uidValidity(0), highestModSeq(0), uidNext(0) {}
+
+	uint32_t uidValidity;
+	uint64_t highestModSeq;
+	uint32_t uidNext;
+};
+
+/*
+ * Per-account sync state plus the last known server mailbox list,
+ * persisted as a small text file. Thread-safe.
+ */
+class StateFile {
+public:
+	explicit StateFile(const std::string& path);
+
+	bool Load();
+	void Save();
+
+	MailboxState Get(const std::string& wireName);
+	void Set(const std::string& wireName, const MailboxState& state);
+	void Forget(const std::string& wireName);
+
+	std::vector<MailboxInfo> Mailboxes();
+	void SetMailboxes(const std::vector<MailboxInfo>& boxes);
+
+private:
+	std::mutex mLock;
+	std::string mPath;
+	std::map<std::string, MailboxState> mStates;
+	std::vector<MailboxInfo> mMailboxes;
+};
+
+struct Op {
+	enum Type {
+		FLAGS,			 // mailbox, uids[0], flags = desired managed flags
+		MOVE,			 // mailbox -> target, uids, messageId (UIDPLUS fallback)
+		EXPUNGE,		 // mailbox, uids: \Deleted + UID EXPUNGE
+		APPEND,			 // target, localId, flags, messageId
+		CREATE,			 // mailbox
+		DELETE_MAILBOX,	 // mailbox
+		RENAME,			 // mailbox -> target
+		SUBSCRIBE,		 // mailbox
+		UNSUBSCRIBE		 // mailbox
+	};
+
+	Op() : id(0), type(FLAGS), flags(0), attempts(0) {}
+
+	std::string Describe() const;
+
+	uint64_t id;
+	Type type;
+	std::string mailbox;
+	std::string target;
+	std::vector<uint32_t> uids;
+	unsigned flags;
+	std::string localId;
+	std::string messageId;
+	int attempts;
+};
+
+/*
+ * Persistent FIFO of operations to perform on the server. Enqueued by the
+ * UI thread, consumed by the session thread. Written to disk on every
+ * change so nothing is lost if the client is killed while offline.
+ */
+class OpQueue {
+public:
+	explicit OpQueue(const std::string& path);
+
+	bool Load();
+
+	// returns the op id; FLAGS ops for the same message replace older ones
+	uint64_t Enqueue(Op op);
+	bool Front(Op& op);
+	void Done(uint64_t id);
+	// increments attempts and moves the op to the back of the queue
+	void Retry(uint64_t id);
+	size_t Size();
+	bool Empty() { return Size() == 0; }
+	std::vector<Op> Snapshot();
+
+	// Pending FLAGS op target for a message, if any.
+	bool PendingFlags(const std::string& mailbox, uint32_t uid, unsigned& flags);
+
+private:
+	void SaveLocked();
+
+	std::mutex mLock;
+	std::string mPath;
+	std::deque<Op> mOps;
+	uint64_t mNextId;
+};
+
+}  // namespace imap
+
+#endif

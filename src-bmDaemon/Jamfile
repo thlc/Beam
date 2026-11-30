@@ -17,13 +17,15 @@ SEARCH_SOURCE += [ FDirName $(SUBDIR) imap ] ;
 # <pe-src>
 SharedLibrary bmDaemon.so : 
 	<src-bmDaemon>BmNetEndpoint.cpp
-	BmImap.cpp
-	BmImapNestedStringList.cpp
 	BmNetEndpointRoster.cpp
 	BmNetJobModel.cpp
 	BmNetUtil.cpp
 	BmSmtp.cpp
 	BmImapClient.cpp
+	BmImapLocalStore.cpp
+	BmImapSessionManager.cpp
+	ImapSession.cpp
+	ImapState.cpp
 	ImapConnection.cpp
 	ImapParser.cpp
 	ImapUtil.cpp

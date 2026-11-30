@@ -13,6 +13,7 @@
 
 #include "BmBasics.h"
 #include "BmImapAccount.h"
+#include "BmImapBridge.h"
 #include "BmLogHandler.h"
 #include "BmMail.h"
 #include "BmMailFolderList.h"
@@ -618,22 +619,11 @@ BmMailRef::SetFlagged(bool flagged, bool queueForServer)
 void
 BmMailRef::QueueFlagChangeForServer()
 {
-	if (!mAccount.Length() || !mImapUID.Length() || !mImapFolder.Length())
+	uint32 uidValidity, uid;
+	if (!TheImapBridge || !mAccount.Length() || !mImapFolder.Length()
+		|| !BmParseImapUid(mImapUID, uidValidity, uid))
 		return;
-	BmRef<BmListModelItem> accItem = TheRecvAccountList->FindItemByKey(mAccount);
-	BmImapAccount* imapAcc = dynamic_cast<BmImapAccount*>(accItem.Get());
-	if (!imapAcc)
-		return;
-	uint32 flags = 0;
-	if (mStatus == BM_MAIL_STATUS_READ || mStatus == BM_MAIL_STATUS_REPLIED)
-		flags |= BM_IMAP_FLAG_SEEN;
-	if (mStatus == BM_MAIL_STATUS_REPLIED)
-		flags |= BM_IMAP_FLAG_ANSWERED;
-	if (mStatus == BM_MAIL_STATUS_DRAFT)
-		flags |= BM_IMAP_FLAG_DRAFT;
-	if (mFlagged)
-		flags |= BM_IMAP_FLAG_FLAGGED;
-	imapAcc->QueueOutboundFlags(mImapFolder, mImapUID, flags);
+	TheImapBridge->QueueFlags(mAccount, mImapFolder, uid, BmImapFlagsForStatus(mStatus, mFlagged));
 }
 
 /*------------------------------------------------------------------------------*\

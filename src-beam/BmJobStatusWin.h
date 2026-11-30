@@ -144,40 +144,6 @@ private:
 };
 
 /*------------------------------------------------------------------------------*\
-	BmImapView
-		-	controls a specific IMAP-connection
-\*------------------------------------------------------------------------------*/
-class BmImapView : public BmJobStatusView {
-	typedef BmJobStatusView inherited;
-
-public:
-	// creator-func, c'tors and d'tor:
-	static BmImapView* CreateInstance(const char* name, bool isAutoCheck);
-	BmImapView(const char* name, bool isAutoCheck);
-	~BmImapView();
-
-	// overrides of jobstatusview base:
-	void ResetController();
-	void UpdateModelView(BMessage* msg);
-	BmJobModel* CreateJobModel(BMessage* msg);
-
-	// overrides of controller base:
-	BHandler* GetControllerHandler() { return this; }
-
-private:
-	BStatusBar* mStatBar;
-	// shows current status of this connection
-	BStatusBar* mMailBar;
-	// shows number of mails handled by this connection
-	bool mHaveBeeped;
-	// have we indicated arrival of new mail?
-
-	// Hide copy-constructor and assignment:
-	BmImapView(const BmImapView&);
-	BmImapView operator=(const BmImapView&);
-};
-
-/*------------------------------------------------------------------------------*\
 	BmSmtpView
 		-	controls a specific SMTP-connection
 \*------------------------------------------------------------------------------*/

@@ -18,6 +18,7 @@ using namespace regexx;
 #include "BmBasics.h"
 #include "BmIdentity.h"
 #include "BmImapAccount.h"
+#include "BmImapBridge.h"
 #include "BmLogHandler.h"
 #include "BmMailFolder.h"
 #include "BmRecvAccount.h"
@@ -641,6 +642,11 @@ BmRecvAccountList::CheckMailFor(BmString accName, bool isAutoCheck)
 	BmRecvAccount* recvAcc = dynamic_cast<BmRecvAccount*>(itemRef.Get());
 	if (!recvAcc)
 		return;
+	if (TheImapBridge) {
+		// IMAP accounts are kept in sync by their persistent session
+		TheImapBridge->SyncNow(accName);
+		return;
+	}
 	BMessage archive(recvAcc->JobType());
 	archive.AddString(BmJobModel::MSG_JOB_NAME, accName.String());
 	archive.AddBool(MSG_AUTOCHECK, isAutoCheck);

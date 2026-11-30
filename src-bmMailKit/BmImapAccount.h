@@ -9,13 +9,9 @@
 #ifndef _BmImapAccount_h
 #define _BmImapAccount_h
 
-#include <map>
-
 #include "BmMailKit.h"
 
 #include "BmRecvAccount.h"
-
-using std::map;
 
 enum {
 	BM_JOBWIN_IMAP = 'bmei'
@@ -55,33 +51,15 @@ public:
 
 	virtual void GetSupportedAuthTypes(vector<BmString>& outList) const;
 
-	// per-folder UID tracking:
-	//		-	IMAP UIDs are only unique within a single mailbox, so (unlike
-	//			POP) we cannot use the flat mUIDs map inherited from
-	//			BmRecvAccount; instead we keep one UID-map per remote folder.
-	bool IsUIDDownloaded(const BmString& remoteFolder, const BmString& uid) const;
-	void MarkUIDAsDownloaded(const BmString& remoteFolder, const BmString& uid);
-	bool ShouldUIDBeDeletedFromServer(
-		const BmString& remoteFolder, const BmString& uid, BmString& logOutput) const;
-	BmString AdjustToCurrentServerUids(
-		const BmString& remoteFolder, const vector<BmString>& serverUids);
+	BmString MailboxRootFolder() const;
 
-	BmString UidValidityForFolder(const BmString& remoteFolder) const;
-	void UidValidityForFolder(const BmString& remoteFolder, const BmString& uidValidity);
+	inline bool UseIdle() const { return mUseIdle; }
+	inline void UseIdle(bool b)
+	{
+		mUseIdle = b;
+		TellModelItemUpdated(UPD_ALL);
+	}
 
-	// per-folder outbound flag-change queue:
-	//		-	local status/flagged changes to IMAP-origin mail are queued
-	//			here (keyed by remote folder + uid), and flushed as UID STORE
-	//			commands at the start of the next check for that folder.
-	void QueueOutboundFlags(const BmString& remoteFolder, const BmString& uid, uint32 flags);
-	map<BmString, uint32> PendingOutboundFlags(const BmString& remoteFolder) const;
-	void ClearPendingOutboundFlags(const BmString& remoteFolder, const BmString& uid);
-
-	// folder <-> local-subfolder mapping:
-	bool ShouldSyncFolder(const BmString& remoteFolder) const;
-	BmString LocalSubPathForRemoteFolder(const BmString& remoteFolder, char delimiter) const;
-
-	// overrides of BmRecvAccount:
 	status_t Archive(BMessage* archive, bool deep = true) const;
 
 	static const char* const AUTH_LOGIN;
@@ -90,22 +68,9 @@ public:
 	static const char* const nType;
 
 private:
-	typedef map<BmString, time_t> BmFolderUidMap;
-	// per-folder UID-tracking, keyed by remote folder name:
-	map<BmString, BmFolderUidMap> mFolderUIDs;
-	// last known UIDVALIDITY per remote folder:
-	map<BmString, BmString> mFolderUidValidity;
-	// pending outbound flag-changes, keyed by remote folder name, then uid:
-	map<BmString, map<BmString, uint32> > mPendingOutboundFlags;
+	bool mUseIdle;  // keep a connection open and wait for new mail (IDLE)
 
-	static const char* const MSG_FOLDER_UID_FOLDER;
-	static const char* const MSG_FOLDER_UID_UID;
-	static const char* const MSG_FOLDER_UID_TIME;
-	static const char* const MSG_FOLDER_UIDVALIDITY_FOLDER;
-	static const char* const MSG_FOLDER_UIDVALIDITY_VALUE;
-	static const char* const MSG_PENDING_FLAGS_FOLDER;
-	static const char* const MSG_PENDING_FLAGS_UID;
-	static const char* const MSG_PENDING_FLAGS_VALUE;
+	static const char* const MSG_USE_IDLE;
 
 	BmImapAccount();  // hide default constructor
 	// Hide copy-constructor and assignment:

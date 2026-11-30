@@ -224,7 +224,11 @@ BmImapClient::Open(const BmString& password)
 		return;
 	if (auth == BmImapAccount::AUTH_AUTO || auth == BmImapAccount::AUTH_DIGEST_MD5)
 		auth = "";
-	mConnection->Authenticate(mAccount->Username().String(), password.String(), auth.String());
+	try {
+		mConnection->Authenticate(mAccount->Username().String(), password.String(), auth.String());
+	} catch (imap::CommandError& e) {
+		throw imap::AuthError(e.text.empty() ? e.what() : e.text);
+	}
 	// capabilities may change after login
 	mConnection->Capabilities();
 	BM_LOG(BM_LogRecv, BmString("Logged in to ") << mAccount->Server()

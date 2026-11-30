@@ -27,6 +27,7 @@
 #include "BmFilterChain.h"
 #include "BmGuiUtil.h"
 #include "BmIdentity.h"
+#include "BmImapBridge.h"
 #include "BmImapClient.h"
 #include "BmImapAccount.h"
 #include "BmLogHandler.h"
@@ -509,6 +510,8 @@ void
 BmPrefsRecvMailView::SaveData()
 {
 	TheRecvAccountList->Store();
+	if (TheImapBridge)
+		TheImapBridge->AccountsChanged();
 }
 
 /*------------------------------------------------------------------------------*\
@@ -768,6 +771,7 @@ BmPrefsRecvMailView::MessageReceived(BMessage* msg)
 						mEncryptionControl->MarkItem(encryptionType.String());
 					else
 						mEncryptionControl->MarkItem(BM_NoItemLabel.String());
+					EncryptionSelected();
 					NoticeChange();
 				}
 				break;

@@ -1,0 +1,82 @@
+/*
+ * Copyright 2026, project beam.
+ * All rights reserved. Distributed under the terms of the GNU GPL v2.
+ */
+#ifndef _BmImapSessionManager_h
+#define _BmImapSessionManager_h
+
+#include <Messenger.h>
+
+#include <map>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+
+#include "BmDaemon.h"
+#include "BmImapBridge.h"
+#include "BmString.h"
+#include "ImapSession.h"
+
+class BmImapAccount;
+class BmImapLocalStore;
+
+enum {
+	// status update of an IMAP session, posted to the status target:
+	//		"bm:account" (string), "bm:state" (int32, imap::Session::State),
+	//		"bm:text" (string)
+	BM_IMAP_STATUS = 'bmIS'
+};
+
+/*------------------------------------------------------------------------------*\
+	BmImapSessionManager
+		-	runs one persistent imap::Session (own thread) per IMAP account
+		-	implements BmImapBridge: queues server operations for the GUI
+\*------------------------------------------------------------------------------*/
+class IMPEXPBMDAEMON BmImapSessionManager : public BmImapBridge {
+public:
+	BmImapSessionManager();
+	~BmImapSessionManager();
+
+	void SetStatusTarget(const BMessenger& target);
+	void StartAll();
+	void StopAll();
+
+	// BmImapBridge
+	void QueueFlags(const BmString& account, const BmString& mailbox, uint32 uid, uint32 flags);
+	void QueueMove(const BmString& account, const BmString& fromMailbox, uint32 uid,
+		const BmString& toMailbox, const BmString& messageId);
+	void QueueExpunge(const BmString& account, const BmString& mailbox, uint32 uid);
+	void QueueAppend(const BmString& account, const BmString& mailbox, const node_ref& localMail,
+		uint32 flags, const BmString& messageId);
+	void QueueMailboxOp(const BmString& account, MailboxOp op, const BmString& mailbox,
+		const BmString& target);
+	void SyncNow(const BmString& account);
+	void AccountsChanged();
+	std::vector<MailboxEntry> Mailboxes(const BmString& account);
+	BmString SpecialMailbox(const BmString& account, const char* specialUse);
+	BmString StatusText(const BmString& account);
+
+private:
+	struct Context;
+
+	std::string ConfigSignature(BmImapAccount* account) const;
+	void Start(BmImapAccount* account);
+	void Stop(Context* ctx);
+	Context* Find(const BmString& account);
+	void Enqueue(const BmString& account, const imap::Op& op);
+	std::unique_ptr<imap::Link> Connect(Context* ctx);
+	void ReportStatus(Context* ctx, const imap::Session::Status& status);
+
+	std::mutex mLock;  // guards mContexts
+	std::map<std::string, std::unique_ptr<Context> > mContexts;
+	// separate lock: status reports arrive from session threads that
+	// AccountsChanged() may be joining while holding mLock
+	std::mutex mTargetLock;
+	BMessenger mStatusTarget;
+	BmString mStateDir;
+};
+
+extern IMPEXPBMDAEMON BmImapSessionManager* TheImapSessionManager;
+
+#endif
