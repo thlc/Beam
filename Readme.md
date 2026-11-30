@@ -3,12 +3,18 @@ _BEware, Another Mailer_
 
 ### Main features
 
-- Multiple mail accounts (POP & SMTP), with support for default-accounts and automatic selection of appropriate account when replying, etc.
+- Multiple mail accounts (IMAP & SMTP), with support for default-accounts and automatic selection of appropriate account when replying, etc.
 - Fully MIME compliant (Beam passes the MIME-Torture-Test)
 - Performance adequate for large mail folders (>10,000 messages)
-- POP-authentication (POP3, APOP, CRAM-MD5, DIGEST-MD5)
-- SMTP-authentication (SmtpAfterPop, PLAIN, LOGIN, CRAM-MD5, DIGEST-MD5)
-- Preliminary IMAP-support (fetches mails just as POP3 does)
+- Native IMAP support:
+  - every subscribed mailbox is mirrored locally as regular Haiku mail files (Tracker queries keep working)
+  - a persistent connection pushes new mail immediately (IDLE) and syncs efficiently (CONDSTORE/QRESYNC)
+  - read/replied/flagged state, moving and deleting mails (via the server's Trash) are synchronized both ways
+  - folders can be created, renamed, deleted and (un)subscribed; non-ASCII folder names are supported
+  - drafts and sent mails are stored on the server (Drafts/Sent special-use folders)
+  - offline changes are queued and replayed on reconnect
+  - TLS (STARTTLS or implicit), CRAM-MD5, PLAIN and LOGIN authentication
+- SMTP-authentication (PLAIN, LOGIN, CRAM-MD5, DIGEST-MD5)
 - Full header-control, mail-headers can be edited directly before sending
 - Identities, separating the user info (name, mail address, signature) from the network info (server address, login & password)
 - Multiple signatures that can be dynamic by using scripts
@@ -60,6 +66,8 @@ There's already a [HaikuPorts](https://github.com/haikuports/haikuports/wiki) re
 ```
 pkgman install devel:libiconv devel:liblayout devel:libpcre devel:libssl
 ```
+
+Beam is built as C++14 (gcc 13 or later).
 
 After that it's a simple ```jam -qj1``` from the top directory of the cloned github repo (```j1``` will force building with just 1 thread, because there may be issues with more...).
 The resulting binary and add-ons etc. are found in the subfolder ```generated/distro-haiku```.
