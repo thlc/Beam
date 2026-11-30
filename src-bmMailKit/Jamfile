@@ -35,7 +35,6 @@ SharedLibrary bmMailKit.so :
 	BmMailRef.cpp
 	BmMailRefFilter.cpp
 	BmMailRefList.cpp
-	BmPopAccount.cpp
 	BmPrefs.cpp
 	BmRecvAccount.cpp
 	BmRefManager.cpp

@@ -35,8 +35,6 @@
 #include "BmMenuControl.h"
 #include "BmMenuController.h"
 #include "BmNetEndpointRoster.h"
-#include "BmPopAccount.h"
-#include "BmPopper.h"
 #include "BmPrefs.h"
 #include "BmPrefsRecvMailView.h"
 #include "BmPrefsWin.h"
@@ -197,15 +195,13 @@ BmRecvAccView::MessageReceived(BMessage* msg)
 		-
 \*------------------------------------------------------------------------------*/
 BmPrefsRecvMailView::BmPrefsRecvMailView()
-	: inherited("Receiving mail accounts (POP3 / IMAP)"),
+	: inherited("Receiving mail accounts (IMAP)"),
 	  mClientCertPanel(NULL)
 {
 	MView* view = new VGroup(
 		new BetterScrollView(minimax(-1, 100, 1E5, 1E5), mAccListView = new BmRecvAccView(400, 100),
 			BM_SV_H_SCROLLBAR | BM_SV_V_SCROLLBAR | BM_SV_CORNER | BM_SV_CAPTION, "99 accounts"),
-		new HGroup(mAddPopButton
-				   = new BetterButton("Add POP3 account", new BMessage(BM_ADD_POP_ACCOUNT), this),
-			mAddImapButton
+		new HGroup(mAddImapButton
 			= new BetterButton("Add IMAP account", new BMessage(BM_ADD_IMAP_ACCOUNT), this),
 			mRemoveButton
 			= new BetterButton("Remove account", new BMessage(BM_REMOVE_ACCOUNT), this),
@@ -359,10 +355,10 @@ BmPrefsRecvMailView::Initialize()
 									   "no addon could be loaded");
 	TheBubbleHelper->SetHelp(mServerControl,
 		"Please enter the full name of the server \n"
-		"into this field (e.g. 'pop.xxx.org').");
+		"into this field (e.g. 'imap.example.org').");
 	TheBubbleHelper->SetHelp(mPortControl,
 		"Please enter the port of the server \n"
-		"into this field (usually 110 for POP3 and 143 for IMAP).");
+		"into this field (usually 143, or 993 for TLS).");
 	TheBubbleHelper->SetHelp(mCheckAccountControl,
 		"Check this if you want to check this account \n"
 		"when pressing the 'Check' button.");
@@ -394,13 +390,13 @@ BmPrefsRecvMailView::Initialize()
 			encrHelp << "\n"
 					 << "<auto>		- means the STARTTLS method will be used if available.\n"
 						"STARTTLS	- TLS (Transport Layer Security) encryption on\n"
-						"		  the standard port (usually 110 for POP and 143 for IMAP).\n"
+						"		  the standard port (usually 143).\n"
 						"TLS		- TLS (Transport Layer Security) encryption on\n"
-						"		  a special port (usually 995 for POP and 993 for IMAP).";
+						"		  a special port (usually 993).";
 		if (TheNetEndpointRoster->SupportsEncryptionType(BmRecvAccount::ENCR_SSL))
 			encrHelp << "\n"
 					 << "SSL		- SSL (Secure Socket Layer) encryption on\n"
-						"		  a special port (usually 995 for POP and 993 for IMAP).";
+						"		  a special port (usually 993).";
 	} else {
 		encrHelp
 			= "Encryption is not available,\n"
@@ -412,9 +408,8 @@ BmPrefsRecvMailView::Initialize()
 		"<auto>		- means the best (safest) available mode is used automatically.\n"
 		"DIGEST-MD5	- is safe, neither password nor user are sent in cleartext.\n"
 		"CRAM-MD5		- is safe, neither password nor user are sent in cleartext.\n"
-		"APOP			- is somewhat safe, password is encrypted (but user isn't).\n"
-		"LOGIN		- is unsafe (unless encrypted), password is sent in cleartext.\n"
-		"POP3			- is unsafe (unless encrypted), password is sent in cleartext");
+		"PLAIN		- is unsafe (unless encrypted), password is sent in cleartext.\n"
+		"LOGIN		- is unsafe (unless encrypted), password is sent in cleartext.");
 	TheBubbleHelper->SetHelp(mHomeFolderControl,
 		"Here you can select the mail folder where all mails \n"
 		"received through this account shall be filed into by default.\n"
@@ -617,13 +612,6 @@ BmPrefsRecvMailView::MessageReceived(BMessage* msg)
 						// rename identity that shares the name with this account:
 						if (correspIdent)
 							TheIdentityList->RenameItem(oldName, newName);
-						BAutolock lock2(TheSmtpAccountList->ModelLocker());
-						for (iter = TheSmtpAccountList->begin(); iter != TheSmtpAccountList->end();
-							++iter) {
-							BmSmtpAccount* acc = dynamic_cast<BmSmtpAccount*>(iter->second.Get());
-							if (acc && acc->AccForSmtpAfterPop() == oldName)
-								acc->AccForSmtpAfterPop(newName);
-						}
 					} else if (source == mLoginControl)
 						mCurrAcc->Username(mLoginControl->Text());
 					else if (source == mPortControl)
@@ -757,24 +745,14 @@ BmPrefsRecvMailView::MessageReceived(BMessage* msg)
 					// ToDo: this should be made asynchronous (using messages):
 					BmString suggestedAuthType;
 					BmString encryptionType;
-					BmPopAccount* popAcc = dynamic_cast<BmPopAccount*>(mCurrAcc.Get());
-					if (popAcc) {
-						BmRef<BmPopper> popper(new BmPopper(mCurrAcc->Key(), popAcc));
-						popper->StartJobInThisThread(BmPopper::BM_CHECK_CAPABILITIES_JOB);
-						suggestedAuthType = popper->SuggestAuthType();
-						if (popper->SupportsTLS())
+					BmImapAccount* imapAcc = dynamic_cast<BmImapAccount*>(mCurrAcc.Get());
+					if (imapAcc) {
+						BmRef<BmImap> imap(new BmImap(mCurrAcc->Key(), imapAcc));
+						imap->StartJobInThisThread(BmImap::BM_CHECK_CAPABILITIES_JOB);
+						suggestedAuthType = imap->SuggestAuthType();
+						if (imap->SupportsTLS())
 							// if server supports STARTTLS, we use it:
-							encryptionType = BmPopAccount::ENCR_STARTTLS;
-					} else {
-						BmImapAccount* imapAcc = dynamic_cast<BmImapAccount*>(mCurrAcc.Get());
-						if (imapAcc) {
-							BmRef<BmImap> imap(new BmImap(mCurrAcc->Key(), imapAcc));
-							imap->StartJobInThisThread(BmImap::BM_CHECK_CAPABILITIES_JOB);
-							suggestedAuthType = imap->SuggestAuthType();
-							if (imap->SupportsTLS())
-								// if server supports STARTTLS, we use it:
-								encryptionType = BmImapAccount::ENCR_STARTTLS;
-						}
+							encryptionType = BmImapAccount::ENCR_STARTTLS;
 					}
 					if (suggestedAuthType.Length())
 						mAuthControl->MarkItem(suggestedAuthType.String());
@@ -817,18 +795,13 @@ BmPrefsRecvMailView::MessageReceived(BMessage* msg)
 				NoticeChange();
 				break;
 			}
-			case BM_ADD_POP_ACCOUNT:
 			case BM_ADD_IMAP_ACCOUNT:
 			{
 				BmString key("new account");
 				for (int32 i = 1; TheRecvAccountList->FindItemByKey(key); ++i) {
 					key = BmString("new account_") << i;
 				}
-				BmRecvAccount* recvAcc;
-				if (msg->what == BM_ADD_POP_ACCOUNT)
-					recvAcc = new BmPopAccount(key.String(), TheRecvAccountList.Get());
-				else
-					recvAcc = new BmImapAccount(key.String(), TheRecvAccountList.Get());
+				BmRecvAccount* recvAcc = new BmImapAccount(key.String(), TheRecvAccountList.Get());
 				TheRecvAccountList->AddItemToList(recvAcc);
 				mAccountControl->MakeFocus(true);
 				mAccountControl->TextView()->SelectAll();

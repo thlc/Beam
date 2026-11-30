@@ -39,7 +39,6 @@ public:
 	virtual ~BmSmtpAccount();
 
 	// native methods:
-	bool NeedsAuthViaPopServer();
 	bool SanityCheck(BmString& complaint, BmString& fieldName) const;
 	//
 	void SendMail(const entry_ref& eref);
@@ -64,7 +63,6 @@ public:
 	inline const BmString& AuthMethod() const { return mAuthMethod; }
 	inline uint16 PortNr() const { return mPortNr; }
 	inline const BmString& PortNrString() const { return mPortNrString; }
-	inline const BmString& AccForSmtpAfterPop() const { return mAccForSmtpAfterPop; }
 	inline const BmString& ClientCertificate() const { return mClientCertificate; }
 	inline const BmString& AcceptedCertID() const { return mAcceptedCertID; }
 
@@ -112,11 +110,6 @@ public:
 		mPortNrString = BmString() << (uint32)i;
 		TellModelItemUpdated(UPD_ALL);
 	}
-	inline void AccForSmtpAfterPop(const BmString& s)
-	{
-		mAccForSmtpAfterPop = s;
-		TellModelItemUpdated(UPD_ALL);
-	}
 	inline void ClientCertificate(const BmString& s)
 	{
 		mClientCertificate = s;
@@ -134,7 +127,6 @@ public:
 	static const char* const ENCR_SSL;
 
 	static const char* const AUTH_AUTO;
-	static const char* const AUTH_SMTP_AFTER_POP;
 	static const char* const AUTH_PLAIN;
 	static const char* const AUTH_LOGIN;
 	static const char* const AUTH_CRAM_MD5;
@@ -150,7 +142,6 @@ public:
 	static const char* const MSG_ENCRYPTION_TYPE;
 	static const char* const MSG_AUTH_METHOD;
 	static const char* const MSG_PORT_NR;
-	static const char* const MSG_ACC_FOR_SAP;
 	static const char* const MSG_STORE_PWD;
 	static const char* const MSG_CLIENT_CERT;
 	static const char* const MSG_ACCEPTED_CERT;
@@ -176,7 +167,6 @@ private:
 	uint16 mPortNr;				   // usually 25
 	BmString mPortNrString;		   // Port-Nr as String
 	bool mPwdStoredOnDisk;		   // store Passwords unsafely on disk?
-	BmString mAccForSmtpAfterPop;  // pop-account to use for authentication
 	BmString mClientCertificate;   // the client certificate that is going to
 								   // be used during SSL/TLS handshake
 	BmString mAcceptedCertID;	   // ID of certificate that has been explicitly

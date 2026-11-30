@@ -38,8 +38,6 @@
 #include "BmMailFolder.h"
 #include "BmMailFolderList.h"
 #include "BmMailMover.h"
-#include "BmPopAccount.h"
-#include "BmPopper.h"
 #include "BmPrefs.h"
 #include "BmSmtp.h"
 #include "BmSmtpAccount.h"
@@ -414,137 +412,6 @@ BmMailFilterView::UpdateModelView(BMessage* msg)
 
 
 /********************************************************************************\
-	BmPopperView
-\********************************************************************************/
-
-/*------------------------------------------------------------------------------*\
-	CreateInstance( name)
-		-	creates and returns a new popper-view
-\*------------------------------------------------------------------------------*/
-BmPopperView*
-BmPopperView::CreateInstance(const char* name, bool isAutoCheck)
-{
-	return new BmPopperView(name, isAutoCheck);
-}
-
-/*------------------------------------------------------------------------------*\
-	BmPopperView()
-		-	standard constructor
-\*------------------------------------------------------------------------------*/
-BmPopperView::BmPopperView(const char* name, bool isAutoCheck)
-	: BmJobStatusView(name),
-	  mStatBar(NULL),
-	  mMailBar(NULL),
-	  mHaveBeeped(false)
-{
-	mIsAutoJob = isAutoCheck;
-	mMSecsBeforeRemove = MAX(10, ThePrefs->GetInt("MSecsBeforePopperRemove"));
-	MView* view = new VGroup(
-		new MBViewWrapper(mStatBar = new BStatusBar(BRect(), name, name, ""), true, false, false),
-		new MBViewWrapper(
-			mMailBar = new BStatusBar(BRect(), name, "Mails: ", ""), true, false, false),
-		0);
-	AddChild(dynamic_cast<BView*>(view));
-	mStatBar->SetBarHeight(8.0);
-	mStatBar->SetBarColor(BmJobStatusWin::BM_COL_STATUSBAR);
-	mMailBar->SetBarHeight(8.0);
-}
-
-/*------------------------------------------------------------------------------*\
-	~BmPopperView()
-		-	standard destructor
-\*------------------------------------------------------------------------------*/
-BmPopperView::~BmPopperView() {}
-
-/*------------------------------------------------------------------------------*\
-	CreateJobModel( data)
-		-	creates and returns a new job-model, data may contain constructor args
-\*------------------------------------------------------------------------------*/
-BmJobModel*
-BmPopperView::CreateJobModel(BMessage* msg)
-{
-	BmString accName = FindMsgString(msg, BmJobModel::MSG_JOB_NAME);
-	BmRef<BmListModelItem> item = TheRecvAccountList->FindItemByKey(accName);
-	BmPopAccount* account;
-	if (!(account = dynamic_cast<BmPopAccount*>(item.Get())))
-		BM_THROW_INVALID(BmString("Could not find BmPopAccount ") << accName);
-	BmPopper* popper = new BmPopper(account->Name(), account);
-	return popper;
-}
-
-/*------------------------------------------------------------------------------*\
-	ResetController()
-		-	reinitializes the view in order to start another job
-\*------------------------------------------------------------------------------*/
-void
-BmPopperView::ResetController()
-{
-	mStatBar->Reset(ControllerName(), "");
-	mStatBar->SetTrailingText("idle");
-	mMailBar->Reset("Mails: ", NULL);
-	mHaveBeeped = false;
-}
-
-/*------------------------------------------------------------------------------*\
-	UpdateModelView()
-		-
-\*------------------------------------------------------------------------------*/
-void
-BmPopperView::UpdateModelView(BMessage* msg)
-{
-	BmString name = FindMsgString(msg, BmPopper::MSG_MODEL);
-	BmString domain = FindMsgString(msg, BmJobModel::MSG_DOMAIN);
-
-	float delta = FindMsgFloat(msg, BmPopper::MSG_DELTA);
-	const char* leading = NULL;
-	msg->FindString(BmPopper::MSG_LEADING, &leading);
-	const char* trailing = NULL;
-	msg->FindString(BmPopper::MSG_TRAILING, &trailing);
-	bool encrypted = false;
-	msg->FindBool(BmPopper::MSG_ENCRYPTED, &encrypted);
-	bool failed = false;
-	msg->FindBool(BmPopper::MSG_FAILED, &failed);
-
-	BM_LOG3(BM_LogJobWin, BmString("Updating interface for ") << name);
-
-	BmAutolockCheckGlobal lock(BmJobStatusWin::theInstance);
-	if (lock.IsLocked()) {
-		if (domain == "mailbar") {
-			mMailBar->SetBarColor(BM_MAIL_FETCH_COLOR);
-			if (delta < 0)
-				mMailBar->Update(-1 * mMailBar->CurrentValue());
-			else
-				mMailBar->Update(delta, leading, trailing);
-			if (mMailBar->CurrentValue() == mMailBar->MaxValue() && !mHaveBeeped
-				&& ThePrefs->GetBool("BeepWhenNewMailArrived", true)) {
-				// we indicate the arrival of new mail by a beep:
-				system_beep(BM_BEEP_EVENT);
-				mHaveBeeped = true;
-			}
-		} else if (domain == "mailbar.cleanup") {
-			mMailBar->SetBarColor(BM_MAIL_DELETE_COLOR);
-			mMailBar->Update(delta, leading, trailing);
-		} else {
-			// domain == "statbar"
-			mStatBar->Update(delta, leading, trailing);
-			rgb_color newBarColor = mStatBar->BarColor();
-			if (encrypted)
-				newBarColor = BmJobStatusWin::BM_COL_STATUSBAR_GOOD;
-			if (failed)
-				newBarColor = BmJobStatusWin::BM_COL_STATUSBAR_BAD;
-			if (newBarColor != mStatBar->BarColor()) {
-				mStatBar->SetBarColor(newBarColor);
-				mStatBar->Invalidate();
-			}
-		}
-	} else
-		throw BM_runtime_error(
-			"BmPopperView::UpdateModelView(): could not "
-			"lock window");
-}
-
-
-/********************************************************************************\
 	BmImapView
 \********************************************************************************/
 
@@ -901,7 +768,6 @@ BmJobStatusWin::MessageReceived(BMessage* msg)
 	try {
 		switch (msg->what) {
 			case BM_JOBWIN_SMTP:
-			case BM_JOBWIN_POP:
 			case BM_JOBWIN_IMAP:
 			{
 				if (mActiveJobs.empty() || !ThePrefs->GetBool("QueueNetworkJobs", true))
@@ -1005,12 +871,6 @@ BmJobStatusWin::AddJob(BMessage* msg)
 	// job is inactive, so we create a new controller for it:
 	BM_LOG2(BM_LogJobWin, BmString("Creating new view for ") << name);
 	switch (msg->what) {
-		case BM_JOBWIN_POP:
-		{
-			bool autoMode = msg->FindBool(BmRecvAccountList::MSG_AUTOCHECK);
-			controller = new BmPopperView(name.String(), autoMode);
-			break;
-		}
 		case BM_JOBWIN_IMAP:
 		{
 			bool autoMode = msg->FindBool(BmRecvAccountList::MSG_AUTOCHECK);

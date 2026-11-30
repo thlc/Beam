@@ -204,11 +204,6 @@ BmPrefsSendMailView::BmPrefsSendMailView()
 							mCheckAndSuggestButton = new BetterButton("Check and suggest",
 								new BMessage(BM_CHECK_AND_SUGGEST), this, minimax(-1, -1, -1, -1)),
 							0),
-						mPopControl = new BmMenuControl(
-							"POP3 account:", new BmMenuController("POP3 account:", this,
-												 new BMessage(BM_POP_SELECTED),
-												 &BmGuiRosterBase::RebuildRecvAccountMenu,
-												 BM_MC_LABEL_FROM_MARKED | BM_MC_ADD_NONE_ITEM)),
 						new HGroup(mLoginControl = new BmTextControl("User / Pwd:"),
 							mPwdControl = new BmTextControl("", false, 0, 8), 0),
 						new Space(minimax(0, 5, 0, 5)),
@@ -239,7 +234,7 @@ BmPrefsSendMailView::BmPrefsSendMailView()
 	mPwdControl->TextView()->HideTyping(true);
 
 	BmDividable::DivideSame(mAccountControl, mDomainControl, mLoginControl, mClientCertControl,
-		mServerControl, mEncryptionControl, mAuthControl, mPopControl, mAcceptedCertControl, NULL);
+		mServerControl, mEncryptionControl, mAuthControl, mAcceptedCertControl, NULL);
 
 	mPortControl->SetDivider(15);
 	mPortControl->ct_mpm.weight = 0.4f;
@@ -265,7 +260,6 @@ BmPrefsSendMailView::~BmPrefsSendMailView()
 	TheBubbleHelper->SetHelp(mPortControl, NULL);
 	TheBubbleHelper->SetHelp(mEncryptionControl, NULL);
 	TheBubbleHelper->SetHelp(mAuthControl, NULL);
-	TheBubbleHelper->SetHelp(mPopControl, NULL);
 	TheBubbleHelper->SetHelp(mCheckAndSuggestButton, NULL);
 	TheBubbleHelper->SetHelp(mClientCertControl, NULL);
 	TheBubbleHelper->SetHelp(mSelectClientCertButton, NULL);
@@ -358,11 +352,7 @@ BmPrefsSendMailView::Initialize()
 		"CRAM-MD5		- is safe, neither password nor user are sent in cleartext.\n"
 		"PLAIN		- is a simple auth-mode which sends passwords in cleartext\n"
 		"LOGIN		- is another simple auth-mode that sends passwords in cleartext\n"
-		"SMTP-AFTER-POP	- does SMTP-authentication via the use of a POP3-server.\n"
 		"<none> 		- is the simplest mode, no authentication at all.");
-	TheBubbleHelper->SetHelp(mPopControl,
-		"Here you can select the POP3 account that shall be used\n"
-		"when authenticating via SMTP-AFTER-POP.");
 	TheBubbleHelper->SetHelp(mCheckAndSuggestButton,
 		"When you click here, Beam will connect to the SMTP server,\n"
 		"check which authentication types it supports and select\n"
@@ -628,17 +618,6 @@ BmPrefsSendMailView::MessageReceived(BMessage* msg)
 				NoticeChange();
 				break;
 			}
-			case BM_POP_SELECTED:
-			{
-				BMenuItem* item = mPopControl->Menu()->FindMarked();
-				if (item && BM_NoItemLabel != item->Label())
-					mCurrAcc->AccForSmtpAfterPop(item->Label());
-				else
-					mCurrAcc->AccForSmtpAfterPop("");
-				NoticeChange();
-				UpdateState();
-				break;
-			}
 			case BM_ADD_ACCOUNT:
 			{
 				BmString key("new account");
@@ -698,8 +677,6 @@ BmPrefsSendMailView::MessageReceived(BMessage* msg)
 						mLoginControl->MakeFocus(true);
 					else if (fieldName.ICompare("smtpserver") == 0)
 						mServerControl->MakeFocus(true);
-					else if (fieldName.ICompare("pop-account") == 0)
-						mPopControl->MakeFocus(true);
 					else if (fieldName.ICompare("portnr") == 0)
 						mPortControl->MakeFocus(true);
 				}
@@ -732,7 +709,6 @@ BmPrefsSendMailView::ShowAccount(int32 selection)
 		mServerControl->SetTextSilently("");
 		mEncryptionControl->ClearMark();
 		mAuthControl->ClearMark();
-		mPopControl->ClearMark();
 		mStorePwdControl->SetValue(0);
 		mClientCertControl->SetTextSilently("");
 		mAcceptedCertControl->SetTextSilently("");
@@ -763,9 +739,6 @@ BmPrefsSendMailView::ShowAccount(int32 selection)
 					mAuthControl->MarkItem(mCurrAcc->AuthMethod().Length()
 											   ? mCurrAcc->AuthMethod().String()
 											   : BM_NoItemLabel.String());
-					mPopControl->MarkItem(mCurrAcc->AccForSmtpAfterPop().Length()
-											  ? mCurrAcc->AccForSmtpAfterPop().String()
-											  : BM_NoItemLabel.String());
 					mStorePwdControl->SetValue(mCurrAcc->PwdStoredOnDisk());
 					mClientCertControl->SetTextSilently(mCurrAcc->ClientCertificate().String());
 					mAcceptedCertControl->SetTextSilently(mCurrAcc->AcceptedCertID().String());
@@ -808,15 +781,11 @@ BmPrefsSendMailView::UpdateState()
 	mStorePwdControl->SetEnabled(accSelected);
 
 	if (!accSelected) {
-		mPopControl->SetEnabled(false);
 		mLoginControl->SetEnabled(false);
 		mPwdControl->SetEnabled(false);
 	} else {
-		mPopControl->SetEnabled(mCurrAcc->NeedsAuthViaPopServer());
-		mLoginControl->SetEnabled(
-			mCurrAcc->AuthMethod().Length() && !mCurrAcc->NeedsAuthViaPopServer());
-		bool pwdEnabled = mCurrAcc->PwdStoredOnDisk() && mCurrAcc->AuthMethod().Length()
-						  && !mCurrAcc->NeedsAuthViaPopServer();
+		mLoginControl->SetEnabled(mCurrAcc->AuthMethod().Length() > 0);
+		bool pwdEnabled = mCurrAcc->PwdStoredOnDisk() && mCurrAcc->AuthMethod().Length();
 		mPwdControl->SetEnabled(pwdEnabled);
 		if (!pwdEnabled)
 			mPwdControl->SetTextSilently("");

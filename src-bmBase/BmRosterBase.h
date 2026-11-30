@@ -69,7 +69,6 @@ public:
 	BLooper* JobMetaController();
 
 	virtual bool AskUserForPwd(const BmString& text, BmString& pwd) = 0;
-	virtual bool AskUserForPopAcc(const BmString& accName, BmString& popAccName) = 0;
 
 	virtual bool IsEmailKnown(const BmString& email) = 0;
 

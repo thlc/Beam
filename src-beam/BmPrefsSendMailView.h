@@ -82,7 +82,6 @@ class BmPrefsSendMailView : public BmPrefsView {
 	enum {
 		BM_AUTH_SELECTED = 'bmAS',
 		BM_ENCRYPTION_SELECTED = 'bmES',
-		BM_POP_SELECTED = 'bmPS',
 		BM_PWD_STORED_CHANGED = 'bmPC',
 		BM_CHECK_AND_SUGGEST = 'bmCS',
 		BM_ADD_ACCOUNT = 'bmAA',
@@ -131,7 +130,6 @@ private:
 	BmTextControl* mAcceptedCertControl;
 	BmMenuControl* mEncryptionControl;
 	BmMenuControl* mAuthControl;
-	BmMenuControl* mPopControl;
 	BmCheckControl* mStorePwdControl;
 	MButton* mCheckAndSuggestButton;
 	MButton* mAddButton;

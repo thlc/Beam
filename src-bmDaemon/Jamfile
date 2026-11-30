@@ -18,7 +18,6 @@ SharedLibrary bmDaemon.so :
 	BmNetEndpointRoster.cpp
 	BmNetJobModel.cpp
 	BmNetUtil.cpp
-	BmPopper.cpp
 	BmSmtp.cpp
 	: 	
 		bmBase.so bmRegexx.so bmMailKit.so

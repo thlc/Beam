@@ -20,7 +20,6 @@ using namespace regexx;
 #include "BmImapAccount.h"
 #include "BmLogHandler.h"
 #include "BmMailFolder.h"
-#include "BmPopAccount.h"
 #include "BmRecvAccount.h"
 #include "BmRosterBase.h"
 #include "BmUtil.h"
@@ -549,15 +548,16 @@ BmRecvAccountList::InstantiateItem(BMessage* archive)
 	int16 version = 0;
 	archive->FindInt16(MSG_VERSION, &version);
 	BmString accType;
-	if (version < 11)
-		accType = BmPopAccount::nType;
-	else
+	if (version >= 11)
 		accType = FindMsgString(archive, BmRecvAccount::MSG_TYPE);
-	BmRecvAccount* newAcc = NULL;
-	if (accType == BmPopAccount::nType)
-		newAcc = new BmPopAccount(archive, this);
-	else
-		newAcc = new BmImapAccount(archive, this);
+	if (accType != BmImapAccount::nType) {
+		// POP3 support has been removed, such accounts are dropped:
+		BM_LOGERR(BmString("Dropping unsupported receiving account <")
+			<< FindMsgString(archive, BmRecvAccount::MSG_NAME) << "> of type <"
+			<< (accType.Length() ? accType : BmString("POP3")) << ">");
+		return;
+	}
+	BmRecvAccount* newAcc = new BmImapAccount(archive, this);
 	BM_LOG3(BM_LogMailTracking, BmString("RecvAccount <") << newAcc->Type() << "," << newAcc->Name()
 														  << "," << newAcc->Key() << "> read");
 	AddItemToList(newAcc);

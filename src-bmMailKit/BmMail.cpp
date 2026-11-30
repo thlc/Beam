@@ -35,20 +35,20 @@ using namespace BmEncoding;
 #undef BM_LOGNAME
 #define BM_LOGNAME "MailParser"
 
-const char* BM_MAIL_ATTR_NAME = B_MAIL_ATTR_NAME;
-const char* BM_MAIL_ATTR_STATUS = B_MAIL_ATTR_STATUS;
-const char* BM_MAIL_ATTR_PRIORITY = B_MAIL_ATTR_PRIORITY;
-const char* BM_MAIL_ATTR_TO = B_MAIL_ATTR_TO;
-const char* BM_MAIL_ATTR_CC = B_MAIL_ATTR_CC;
-const char* BM_MAIL_ATTR_FROM = B_MAIL_ATTR_FROM;
-const char* BM_MAIL_ATTR_SUBJECT = B_MAIL_ATTR_SUBJECT;
-const char* BM_MAIL_ATTR_REPLY = B_MAIL_ATTR_REPLY;
-const char* BM_MAIL_ATTR_WHEN = B_MAIL_ATTR_WHEN;
-const char* BM_MAIL_ATTR_FLAGS = B_MAIL_ATTR_FLAGS;
-const char* BM_MAIL_ATTR_RECIPIENTS = B_MAIL_ATTR_RECIPIENTS;
-const char* BM_MAIL_ATTR_MIME = B_MAIL_ATTR_MIME;
-const char* BM_MAIL_ATTR_HEADER = B_MAIL_ATTR_HEADER;
-const char* BM_MAIL_ATTR_CONTENT = B_MAIL_ATTR_CONTENT;
+const char* BM_MAIL_ATTR_NAME = "MAIL:name";
+const char* BM_MAIL_ATTR_STATUS = "MAIL:status";
+const char* BM_MAIL_ATTR_PRIORITY = "MAIL:priority";
+const char* BM_MAIL_ATTR_TO = "MAIL:to";
+const char* BM_MAIL_ATTR_CC = "MAIL:cc";
+const char* BM_MAIL_ATTR_FROM = "MAIL:from";
+const char* BM_MAIL_ATTR_SUBJECT = "MAIL:subject";
+const char* BM_MAIL_ATTR_REPLY = "MAIL:reply";
+const char* BM_MAIL_ATTR_WHEN = "MAIL:when";
+const char* BM_MAIL_ATTR_FLAGS = "MAIL:flags";
+const char* BM_MAIL_ATTR_RECIPIENTS = "MAIL:recipients";
+const char* BM_MAIL_ATTR_MIME = "MAIL:mime";
+const char* BM_MAIL_ATTR_HEADER = "MAIL:header_length";
+const char* BM_MAIL_ATTR_CONTENT = "MAIL:content_length";
 const char* BM_MAIL_ATTR_ATTACHMENTS = "MAIL:has_attachment";
 const char* BM_MAIL_ATTR_ACCOUNT = "MAIL:account";
 //
@@ -572,12 +572,14 @@ BmMail::StoreAttributes(BNode& mailNode, const BmString& status, bigtime_t whenC
 	mailNode.WriteAttr(BM_MAIL_ATTR_FLAGGED, B_BOOL_TYPE, 0, &mFlagged, sizeof(bool));
 	//
 	if (mOutbound) {
-		// write MAIL:flags in order to cooperate nicely with MDR:
+		// MAIL:flags values as defined by Haiku's mail_daemon (E-mail.h), kept
+		// so other mail tools interpret Beam's outbound mails correctly:
+		enum { MAIL_FLAG_PENDING = 1, MAIL_FLAG_SENT = 2, MAIL_FLAG_SAVE = 4 };
 		int32 flags = 0;
 		if (status == BM_MAIL_STATUS_PENDING)
-			flags = B_MAIL_PENDING | B_MAIL_SAVE;
+			flags = MAIL_FLAG_PENDING | MAIL_FLAG_SAVE;
 		else if (status == BM_MAIL_STATUS_SENT)
-			flags = B_MAIL_SENT;
+			flags = MAIL_FLAG_SENT;
 		mailNode.WriteAttr(BM_MAIL_ATTR_FLAGS, B_INT32_TYPE, 0, &flags, sizeof(int32));
 	}
 	//

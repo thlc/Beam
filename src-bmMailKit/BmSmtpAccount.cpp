@@ -29,7 +29,6 @@ const char* const BmSmtpAccount::MSG_DOMAIN = "bm:domain";
 const char* const BmSmtpAccount::MSG_ENCRYPTION_TYPE = "bm:encryptionType";
 const char* const BmSmtpAccount::MSG_AUTH_METHOD = "bm:authmethod";
 const char* const BmSmtpAccount::MSG_PORT_NR = "bm:portnr";
-const char* const BmSmtpAccount::MSG_ACC_FOR_SAP = "bm:accForSmtpAfterPop";
 const char* const BmSmtpAccount::MSG_STORE_PWD = "bm:storepwd";
 const char* const BmSmtpAccount::MSG_CLIENT_CERT = "bm:clientcert";
 const char* const BmSmtpAccount::MSG_ACCEPTED_CERT = "bm:acccert";
@@ -41,7 +40,6 @@ const char* const BmSmtpAccount::ENCR_TLS = "TLS";
 const char* const BmSmtpAccount::ENCR_SSL = "SSL";
 
 const char* const BmSmtpAccount::AUTH_AUTO = "<auto>";
-const char* const BmSmtpAccount::AUTH_SMTP_AFTER_POP = "SMTP-AFTER-POP";
 const char* const BmSmtpAccount::AUTH_PLAIN = "PLAIN";
 const char* const BmSmtpAccount::AUTH_LOGIN = "LOGIN";
 const char* const BmSmtpAccount::AUTH_CRAM_MD5 = "CRAM-MD5";
@@ -84,9 +82,9 @@ BmSmtpAccount::BmSmtpAccount(BMessage* archive, BmSmtpAccountList* model)
 	mPwdStoredOnDisk = FindMsgBool(archive, MSG_STORE_PWD);
 	mClientCertificate = archive->FindString(MSG_CLIENT_CERT);
 	mAcceptedCertID = archive->FindString(MSG_ACCEPTED_CERT);
-	if (version > 1) {
-		mAccForSmtpAfterPop = FindMsgString(archive, MSG_ACC_FOR_SAP);
-	}
+	if (mAuthMethod == "SMTP-AFTER-POP")
+		// POP3 (and with it SMTP-after-POP) is no longer supported:
+		mAuthMethod = AUTH_AUTO;
 	if (version <= 4) {
 		if (mAuthMethod.Length() && mAuthMethod[0] != '<')
 			mAuthMethod.ToUpper();
@@ -128,21 +126,9 @@ BmSmtpAccount::Archive(BMessage* archive, bool deep) const
 				   || archive->AddString(MSG_AUTH_METHOD, mAuthMethod.String())
 				   || archive->AddInt16(MSG_PORT_NR, mPortNr)
 				   || archive->AddBool(MSG_STORE_PWD, mPwdStoredOnDisk)
-				   || archive->AddString(MSG_ACC_FOR_SAP, mAccForSmtpAfterPop.String())
 				   || archive->AddString(MSG_CLIENT_CERT, mClientCertificate.String())
 				   || archive->AddString(MSG_ACCEPTED_CERT, mAcceptedCertID.String());
 	return ret;
-}
-
-/*------------------------------------------------------------------------------*\
-	NeedsAuthViaPopServer()
-		-	determines if this SMTP-account requires authentication through a
-			corresponding POP-server
-\*------------------------------------------------------------------------------*/
-bool
-BmSmtpAccount::NeedsAuthViaPopServer()
-{
-	return mAuthMethod.ICompare(AUTH_SMTP_AFTER_POP) == 0;
 }
 
 /*------------------------------------------------------------------------------*\
@@ -159,14 +145,9 @@ BmSmtpAccount::SanityCheck(BmString& complaint, BmString& fieldName) const
 		fieldName = "smtpserver";
 		return false;
 	}
-	if ((mAuthMethod != AUTH_NONE && mAuthMethod != AUTH_SMTP_AFTER_POP) && !mUsername.Length()) {
+	if (mAuthMethod != AUTH_NONE && !mUsername.Length()) {
 		complaint = "Please enter a username to use during authentication.";
 		fieldName = "username";
-		return false;
-	}
-	if (mAuthMethod == AUTH_SMTP_AFTER_POP && !mAccForSmtpAfterPop.Length()) {
-		complaint = "Please select a pop-account to be used for authentication.";
-		fieldName = "pop-account";
 		return false;
 	}
 	if (mPortNr <= 0) {
@@ -227,7 +208,6 @@ BmSmtpAccount::GetSupportedAuthTypes(vector<BmString>& outList) const
 	outList.push_back(AUTH_AUTO);
 	outList.push_back(AUTH_CRAM_MD5);
 	outList.push_back(AUTH_DIGEST_MD5);
-	outList.push_back(AUTH_SMTP_AFTER_POP);
 	outList.push_back(AUTH_PLAIN);
 	outList.push_back(AUTH_LOGIN);
 	outList.push_back(AUTH_NONE);

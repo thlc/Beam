@@ -46,7 +46,6 @@ using namespace regexx;
 #include "BmMsgTypes.h"
 #include "BmNetUtil.h"
 #include "BmPeople.h"
-#include "BmPopAccount.h"
 #include "BmPrefs.h"
 #include "BmPrefsWin.h"
 #include "BmRecvAccount.h"
@@ -704,7 +703,6 @@ BeamApplication::BeamApplication(const char* sig)
 		TheSignatureList->AddForeignKey(BmIdentity::MSG_SIGNATURE_NAME, TheIdentityList.Get());
 		TheFilterChainList->AddForeignKey(
 			BmRecvAccount::MSG_FILTER_CHAIN, TheRecvAccountList.Get());
-		TheRecvAccountList->AddForeignKey(BmSmtpAccount::MSG_ACC_FOR_SAP, TheSmtpAccountList.Get());
 		TheMailFolderList->AddForeignKey(BmRecvAccount::MSG_HOME_FOLDER, TheRecvAccountList.Get());
 		TheMailFolderList->AddForeignKey(BmFilterAddon::FK_FOLDER, TheFilterList.Get());
 		TheIdentityList->AddForeignKey(BmFilterAddon::FK_IDENTITY, TheFilterList.Get());
@@ -1042,7 +1040,6 @@ BeamApplication::MessageReceived(BMessage* msg)
 {
 	try {
 		switch (msg->what) {
-			case BM_JOBWIN_POP:
 			case BM_JOBWIN_IMAP:
 			case BMM_CHECK_MAIL:
 			{

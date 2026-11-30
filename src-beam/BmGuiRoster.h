@@ -25,7 +25,6 @@ public:
 
 	// overrides of base class:
 	bool AskUserForPwd(const BmString& text, BmString& pwd);
-	bool AskUserForPopAcc(const BmString& accName, BmString& popAccName);
 
 	bool IsEmailKnown(const BmString& email);
 

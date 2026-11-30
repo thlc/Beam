@@ -13,7 +13,6 @@
 
 #include <vector>
 
-#include <E-mail.h>
 #include <Entry.h>
 #include <Mime.h>
 #include <Path.h>
