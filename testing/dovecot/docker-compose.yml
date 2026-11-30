@@ -1,0 +1,7 @@
+services:
+  dovecot:
+    build: .
+    container_name: beam-imap-test
+    ports:
+      - "1143:143"
+    restart: unless-stopped
