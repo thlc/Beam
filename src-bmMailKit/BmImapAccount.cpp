@@ -79,9 +79,9 @@ BmImapAccount::Archive(BMessage* archive, bool deep) const
 			mirrors this account's mailboxes
 \*------------------------------------------------------------------------------*/
 BmString
-BmImapAccount::MailboxRootFolder() const
+BmImapAccount::RootFolderForName(const BmString& accountName)
 {
-	BmString name = Name();
+	BmString name = accountName;
 	name.ReplaceAll('/', '_');
 	if (name == "." || name == "..")
 		name = "imap";

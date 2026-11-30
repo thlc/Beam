@@ -6,9 +6,13 @@
 
 #include <Directory.h>
 #include <FindDirectory.h>
+#include <Beep.h>
 #include <Message.h>
 
 #include "BmImapAccount.h"
+#include "BmMail.h"
+#include "BmPrefs.h"
+#include "BmStorageUtil.h"
 #include "BmImapClient.h"
 #include "BmImapLocalStore.h"
 #include "BmLogHandler.h"
@@ -128,6 +132,13 @@ BmImapSessionManager::ReportStatus(Context* ctx, const imap::Session::Status& st
 	}
 	if (status.state == imap::Session::FAILED || status.state == imap::Session::AUTH_FAILED)
 		BmLogHandler::Log(ctx->logName, text);
+	if (status.state == imap::Session::IDLE || status.state == imap::Session::WAITING) {
+		int32 newMails = ctx->store->TakeNewMailCount();
+		if (newMails > 0) {
+			BmLogHandler::Log(ctx->logName, BmString("") << newMails << " new mail(s)");
+			system_beep("New E-mail");
+		}
+	}
 	BMessage msg(BM_IMAP_STATUS);
 	msg.AddString("bm:account", ctx->account.String());
 	msg.AddInt32("bm:state", (int32)status.state);
@@ -220,6 +231,54 @@ BmImapSessionManager::Stop(Context* ctx)
 	ctx->state->Save();
 }
 
+static void
+RetagTree(BDirectory& dir, const BmString& oldName, const BmString& newName)
+{
+	BEntry entry;
+	dir.Rewind();
+	while (dir.GetNextEntry(&entry) == B_OK) {
+		BNode node(&entry);
+		const char* attr = entry.IsDirectory() ? BM_FOLDER_ATTR_IMAP_ACCOUNT : BM_MAIL_ATTR_ACCOUNT;
+		BmString value;
+		if (BmReadStringAttr(&node, attr, value) && value == oldName) {
+			node.RemoveAttr(attr);
+			node.WriteAttr(attr, B_STRING_TYPE, 0, newName.String(), newName.Length() + 1);
+		}
+		if (entry.IsDirectory()) {
+			BDirectory sub(&entry);
+			RetagTree(sub, oldName, newName);
+		}
+	}
+}
+
+void
+BmImapSessionManager::MigrateRenamedAccount(const BmString& oldName, BmImapAccount* acc)
+{
+	BmString newName = acc->Name();
+	BmString oldRoot = BmImapAccount::RootFolderForName(oldName);
+	BmString newRoot = acc->MailboxRootFolder();
+	BmString logName = BmString("IMAP_") << newName;
+	BmLogHandler::Log(logName, BmString("Account renamed from ") << oldName << " to " << newName);
+	const char* suffixes[] = {".state", ".ops"};
+	for (int i = 0; i < 2; ++i) {
+		BEntry stateFile((mStateDir + "/" + oldRoot + suffixes[i]).String());
+		if (stateFile.Exists())
+			stateFile.Rename((newRoot + suffixes[i]).String(), true);
+	}
+	BmString mailbox = ThePrefs->GetString("MailboxPath");
+	BEntry rootDir((mailbox + "/" + oldRoot).String());
+	if (oldRoot != newRoot && rootDir.Exists() && !BEntry((mailbox + "/" + newRoot).String()).Exists())
+		rootDir.Rename(newRoot.String());
+	BDirectory dir((mailbox + "/" + newRoot).String());
+	if (dir.InitCheck() == B_OK) {
+		BNode rootNode((mailbox + "/" + newRoot).String());
+		rootNode.RemoveAttr(BM_FOLDER_ATTR_IMAP_ACCOUNT);
+		rootNode.WriteAttr(BM_FOLDER_ATTR_IMAP_ACCOUNT, B_STRING_TYPE, 0, newName.String(),
+			newName.Length() + 1);
+		RetagTree(dir, oldName, newName);
+	}
+}
+
 void
 BmImapSessionManager::StartAll()
 {
@@ -255,6 +314,17 @@ BmImapSessionManager::AccountsChanged()
 		}
 	}
 	std::lock_guard<std::mutex> lock(mLock);
+	// renamed accounts: move their mirror and state along
+	for (std::map<std::string, std::unique_ptr<Context> >::iterator it = mContexts.begin();
+		 it != mContexts.end();) {
+		BmImapAccount* acc = it->second->accountRef.Get();
+		if (acc->Name() != it->second->account) {
+			Stop(it->second.get());
+			MigrateRenamedAccount(it->second->account, acc);
+			mContexts.erase(it++);
+		} else
+			++it;
+	}
 	// stop sessions of removed or reconfigured accounts
 	for (std::map<std::string, std::unique_ptr<Context> >::iterator it = mContexts.begin();
 		 it != mContexts.end();) {

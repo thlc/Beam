@@ -389,6 +389,7 @@ Session::SyncMailbox(const std::string& wireName)
 		newState.uidNext = local.rbegin()->first + 1;
 	mState.Set(wireName, newState);
 	mState.Save();
+	mStore.Commit();
 }
 
 void
@@ -591,6 +592,7 @@ Session::RunOps()
 			ExecOp(op);
 			Log("done: " + op.Describe());
 			mOps.Done(op.id);
+			mStore.Commit();
 		} catch (CommandError& e) {
 			// the server refused, retrying will not help
 			Log("failed: " + op.Describe() + ": " + e.what());

@@ -374,7 +374,10 @@ BmMainWindow::MessageReceived(BMessage* msg)
 				// show the state of the IMAP sessions in the title bar
 				static std::map<BmString, BmString> states;
 				BmString account = msg->FindString("bm:account");
-				states[account] = msg->FindString("bm:text");
+				if (msg->FindInt32("bm:state") == imap::Session::STOPPED)
+					states.erase(account);
+				else
+					states[account] = msg->FindString("bm:text");
 				BmString title("Beam");
 				for (std::map<BmString, BmString>::const_iterator it = states.begin();
 					 it != states.end(); ++it)

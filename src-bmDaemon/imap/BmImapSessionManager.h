@@ -64,6 +64,7 @@ private:
 	std::string ConfigSignature(BmImapAccount* account) const;
 	void Start(BmImapAccount* account);
 	void Stop(Context* ctx);
+	void MigrateRenamedAccount(const BmString& oldName, BmImapAccount* account);
 	Context* Find(const BmString& account);
 	void Enqueue(const BmString& account, const imap::Op& op);
 	std::unique_ptr<imap::Link> Connect(Context* ctx);

@@ -76,6 +76,9 @@ public:
 		uint32_t uidValidity, uint32_t uid) = 0;
 	// raw RFC 822 text of a local message (for APPEND); false if gone
 	virtual bool ReadMessage(const std::string& localId, std::string& rfc822) = 0;
+
+	// end of a batch of changes (one mailbox sync, one operation)
+	virtual void Commit() {}
 };
 
 }  // namespace imap

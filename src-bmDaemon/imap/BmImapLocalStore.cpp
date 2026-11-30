@@ -49,8 +49,15 @@ BmImapLocalStore::BmImapLocalStore(
 	const BmString& accountName, const BmString& rootFolder, const BmString& logName)
 	: mAccount(accountName),
 	  mRoot(rootFolder),
-	  mLogName(logName)
+	  mLogName(logName),
+	  mNewMailCount(0)
 {
+}
+
+int32
+BmImapLocalStore::TakeNewMailCount()
+{
+	return atomic_get_and_set(&mNewMailCount, 0);
 }
 
 std::string
@@ -355,6 +362,8 @@ BmImapLocalStore::AddMessage(const std::string& wireName, uint32_t uidValidity, 
 		throw imap::Error("could not store message in " + std::string(subPath.String()));
 	std::string id = LocalIdFor(mail->MailRef()->NodeRef());
 	mRefs[id] = mail->MailRef()->EntryRef();
+	if (wireName == "INBOX" && !(flags & imap::FLAG_SEEN))
+		atomic_add(&mNewMailCount, 1);
 	return id;
 }
 
@@ -376,11 +385,38 @@ BmImapLocalStore::SetFlags(const imap::LocalMessage& msg, unsigned flags)
 }
 
 void
+BmImapLocalStore::Touch(const entry_ref& ref)
+{
+	BEntry entry(&ref);
+	BEntry parent;
+	BPath path;
+	if (entry.GetParent(&parent) != B_OK || parent.GetPath(&path) != B_OK)
+		return;
+	BmString full = path.Path();
+	BmString root = ThePrefs->GetString("MailboxPath") + "/";
+	if (full.Compare(root, root.Length()) == 0)
+		mTouchedFolders.insert(full.String() + root.Length());
+}
+
+void
+BmImapLocalStore::Commit()
+{
+	for (std::set<std::string>::const_iterator it = mTouchedFolders.begin();
+		 it != mTouchedFolders.end(); ++it) {
+		BmRef<BmMailFolder> folder = TheMailFolderList->FindMailFolderBySubPath(it->c_str());
+		if (folder)
+			folder->RecreateCache();
+	}
+	mTouchedFolders.clear();
+}
+
+void
 BmImapLocalStore::RemoveMessage(const imap::LocalMessage& msg)
 {
 	entry_ref ref;
 	if (!FindRef(msg.localId, ref))
 		return;
+	Touch(ref);
 	BEntry(&ref).Remove();
 	mRefs.erase(msg.localId);
 }
@@ -416,8 +452,11 @@ BmImapLocalStore::MoveIntoMailbox(entry_ref& ref, const std::string& wireName)
 	BmString name = ref.name;
 	for (int i = 1; dir.Contains(name.String()); ++i)
 		name = BmString(ref.name) << "_" << i;
-	if (entry.MoveTo(&dir, name.String()) == B_OK)
+	Touch(ref);
+	if (entry.MoveTo(&dir, name.String()) == B_OK) {
 		entry.GetRef(&ref);
+		Touch(ref);
+	}
 }
 
 void

@@ -51,7 +51,8 @@ public:
 
 	virtual void GetSupportedAuthTypes(vector<BmString>& outList) const;
 
-	BmString MailboxRootFolder() const;
+	BmString MailboxRootFolder() const { return RootFolderForName(Name()); }
+	static BmString RootFolderForName(const BmString& accountName);
 
 	inline bool UseIdle() const { return mUseIdle; }
 	inline void UseIdle(bool b)

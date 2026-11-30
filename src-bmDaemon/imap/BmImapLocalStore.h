@@ -9,6 +9,7 @@
 #include <Node.h>
 
 #include <map>
+#include <set>
 #include <string>
 
 #include "BmDaemon.h"
@@ -47,8 +48,12 @@ public:
 	void AssignUid(const std::string& localId, const std::string& wireName, uint32_t uidValidity,
 		uint32_t uid);
 	bool ReadMessage(const std::string& localId, std::string& rfc822);
+	void Commit();
 
 	static std::string LocalIdFor(const node_ref& nref);
+
+	// number of unread mails added to the INBOX since the last call
+	int32 TakeNewMailCount();
 
 	// sub-path (relative to the mailbox root) of a mailbox mirror
 	BmString SubPathFor(const imap::MailboxInfo& info) const { return SubPathFor(mRoot, info); }
@@ -69,6 +74,11 @@ private:
 	BmString mLogName;
 	std::map<std::string, entry_ref> mRefs;		  // local id -> current location
 	std::map<std::string, BmString> mMailboxPaths;  // wire name -> sub-path
+	int32 mNewMailCount;
+	// folders whose files were removed or moved: Beam's node monitor may
+	// drop events under load, their ref lists are re-read on Commit()
+	std::set<std::string> mTouchedFolders;
+	void Touch(const entry_ref& ref);
 };
 
 #endif
