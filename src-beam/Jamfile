@@ -30,6 +30,7 @@ StaticLibrary beamInParts.a :
 	BmMailEditWin.cpp
 	BmMailFolderView.cpp
 	BmMailHeaderView.cpp
+	BmImapActions.cpp
 	BmMailMover.cpp
 	BmMailNavigator.cpp
 	BmMailRefFilterControl.cpp

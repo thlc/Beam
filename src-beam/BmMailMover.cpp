@@ -16,6 +16,7 @@
 #include "BmLogHandler.h"
 #include "BmMailFolder.h"
 #include "BmMailMover.h"
+#include "BmImapActions.h"
 #include "BmUtil.h"
 
 // standard logfile-name for this class:
@@ -71,6 +72,7 @@ BmMailMover::StartJob()
 	BEntry entry;
 	node_ref destNodeRef;
 	destDir.GetNodeRef(&destNodeRef);
+	BmImapFolderInfo destImapInfo = BmReadImapFolderInfo(destDir);
 	// move each mailref into the destination folder:
 	try {
 		int32 i;
@@ -82,6 +84,8 @@ BmMailMover::StartJob()
 			if ((err = entry.SetTo(ref)) != B_OK)
 				BM_THROW_RUNTIME(BmString("couldn't create entry for <")
 								 << ref->name << "> \n\nError:" << strerror(err));
+			BmImapMailInfo imapInfo;
+			BmReadImapMailInfo(*ref, imapInfo);
 			err = entry.MoveTo(&destDir);
 			if (err == B_FILE_EXISTS) {
 				// increment counter until we have found a unique name:
@@ -94,6 +98,9 @@ BmMailMover::StartJob()
 			if (err != B_OK)
 				throw BM_runtime_error(
 					BmString("couldn't move <") << ref->name << "> \n\nError:" << strerror(err));
+			entry_ref movedRef;
+			if (entry.GetRef(&movedRef) == B_OK)
+				BmImapMailMoved(imapInfo, movedRef, destImapInfo);
 			if ((i + 1) % (int)GRAIN == 0) {
 				entry.GetName(filename);
 				BmString currentCount = BmString() << i << " of " << mRefCount;

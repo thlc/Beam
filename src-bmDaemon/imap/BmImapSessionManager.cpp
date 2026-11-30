@@ -426,3 +426,18 @@ BmImapSessionManager::StatusText(const BmString& account)
 	std::lock_guard<std::mutex> statusLock(ctx->statusLock);
 	return ctx->statusText;
 }
+
+BmString
+BmImapSessionManager::LocalFolderFor(const BmString& account, const BmString& mailbox)
+{
+	std::lock_guard<std::mutex> lock(mLock);
+	Context* ctx = Find(account);
+	if (!ctx)
+		return BmString();
+	std::vector<imap::MailboxInfo> boxes = ctx->state->Mailboxes();
+	for (size_t i = 0; i < boxes.size(); ++i) {
+		if (boxes[i].name == mailbox.String())
+			return BmImapLocalStore::SubPathFor(ctx->accountRef->MailboxRootFolder(), boxes[i]);
+	}
+	return BmString();
+}

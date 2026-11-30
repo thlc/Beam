@@ -51,7 +51,8 @@ public:
 	static std::string LocalIdFor(const node_ref& nref);
 
 	// sub-path (relative to the mailbox root) of a mailbox mirror
-	BmString SubPathFor(const imap::MailboxInfo& info) const;
+	BmString SubPathFor(const imap::MailboxInfo& info) const { return SubPathFor(mRoot, info); }
+	static BmString SubPathFor(const BmString& root, const imap::MailboxInfo& info);
 
 private:
 	void Scan(BDirectory& dir, const BmString& subPath, imap::LocalIndex* index);

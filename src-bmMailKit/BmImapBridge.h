@@ -63,6 +63,8 @@ public:
 	// wire name of the account's mailbox with that special use, empty if none
 	virtual BmString SpecialMailbox(const BmString& account, const char* specialUse) = 0;
 	virtual BmString StatusText(const BmString& account) = 0;
+	// sub-path (relative to the mailbox root) of a mailbox's local mirror
+	virtual BmString LocalFolderFor(const BmString& account, const BmString& mailbox) = 0;
 };
 
 extern IMPEXPBMMAILKIT BmImapBridge* TheImapBridge;

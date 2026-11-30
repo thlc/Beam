@@ -68,9 +68,9 @@ BmImapLocalStore::FullPath(const BmString& subPath) const
 }
 
 BmString
-BmImapLocalStore::SubPathFor(const imap::MailboxInfo& info) const
+BmImapLocalStore::SubPathFor(const BmString& root, const imap::MailboxInfo& info)
 {
-	BmString path = mRoot;
+	BmString path = root;
 	if (info.name == "INBOX")
 		return path + "/INBOX";
 	std::string name = info.utf8Name.empty() ? imap::DecodeMailboxName(info.name) : info.utf8Name;
@@ -147,14 +147,16 @@ BmImapLocalStore::Scan(BDirectory& dir, const BmString& subPath, imap::LocalInde
 			continue;
 		}
 		BNode node(&entry);
-		BmString account, folder, uidString, status;
-		if (!BmReadStringAttr(&node, BM_MAIL_ATTR_ACCOUNT, account) || account != mAccount)
-			continue;
 		node_ref nref;
 		if (node.GetNodeRef(&nref) != B_OK)
 			continue;
+		// every file is registered: mails moved in from elsewhere are
+		// looked up by id before they get tagged with this account
 		std::string id = LocalIdFor(nref);
 		mRefs[id] = ref;
+		BmString account, folder, uidString, status;
+		if (!BmReadStringAttr(&node, BM_MAIL_ATTR_ACCOUNT, account) || account != mAccount)
+			continue;
 		uint32 validity, uid;
 		if (!index || !BmReadStringAttr(&node, BM_MAIL_ATTR_IMAP_FOLDER, folder) || !folder.Length()
 			|| !BmReadStringAttr(&node, BM_MAIL_ATTR_IMAP_UID, uidString)

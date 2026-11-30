@@ -10,7 +10,9 @@
 
 #include <Alert.h>
 
+#include <map>
 #include <thread>
+#include <vector>
 #include <Beep.h>
 #include <Deskbar.h>
 #include <Roster.h>
@@ -34,6 +36,7 @@ using namespace regexx;
 #include "BmGuiRoster.h"
 #include "BmIdentity.h"
 #include "BmImapAccount.h"
+#include "BmImapActions.h"
 #include "BmImapBridge.h"
 #include "BmImapSessionManager.h"
 #include "BmJobStatusWin.h"
@@ -315,13 +318,43 @@ TrashMails(void* data)
 		BmMailRef* mailRef;
 		BmMailRefVect::iterator iter;
 		int32 index = 0;
+		// mails of IMAP accounts go into the account's Trash mailbox, the
+		// rest (and mails already in an IMAP Trash) into the system's trash
+		std::map<BmString, std::vector<entry_ref> > imapTrash;
 		for (iter = refVect->begin(); !beamApp->IsQuitting() && iter != refVect->end(); ++iter) {
 			mailRef = iter->Get();
-			refs[index++] = mailRef->EntryRef();
+			BmImapMailInfo info;
+			BmReadImapMailInfo(mailRef->EntryRef(), info);
+			BmString trashFolder = BmImapTrashFolderFor(info);
+			if (trashFolder.Length() && TheMailFolderList->FindMailFolderBySubPath(trashFolder))
+				imapTrash[trashFolder].push_back(mailRef->EntryRef());
+			else {
+				BmImapMailDeleted(info);
+				refs[index++] = mailRef->EntryRef();
+			}
 		}
 		if (!beamApp->IsQuitting())
 			MoveToTrash(refs, index);
 		delete[] refs;
+
+		static int trashJobNum = 1;
+		std::map<BmString, std::vector<entry_ref> >::const_iterator t;
+		for (t = imapTrash.begin(); !beamApp->IsQuitting() && t != imapTrash.end(); ++t) {
+			BmRef<BmMailFolder> folder = TheMailFolderList->FindMailFolderBySubPath(t->first);
+			if (!folder)
+				continue;
+			BMessage moveMsg(BM_JOBWIN_MOVEMAILS);
+			moveMsg.AddString(BmJobModel::MSG_JOB_NAME,
+				(BmString("Trash ") << trashJobNum++).String());
+			moveMsg.AddString(BmJobModel::MSG_MODEL, folder->Key().String());
+			entry_ref* moveRefs = new entry_ref[t->second.size()];
+			for (size_t i = 0; i < t->second.size(); ++i)
+				moveRefs[i] = t->second[i];
+			// message takes ownership of the refs-array:
+			moveMsg.AddPointer(BmMailMover::MSG_REFS, (void*)moveRefs);
+			moveMsg.AddInt32(BmMailMover::MSG_REF_COUNT, (int32)t->second.size());
+			TheJobStatusWin->PostMessage(&moveMsg);
+		}
 
 		// now tell sending ref-view that we are finished:
 		if (sendingRefView.IsValid())
