@@ -47,7 +47,9 @@ public:
 		const BmString& account, const BmString& mailbox, uint32 uid, uint32 flags) = 0;
 	virtual void QueueMove(const BmString& account, const BmString& fromMailbox, uint32 uid,
 		const BmString& toMailbox, const BmString& messageId) = 0;
-	virtual void QueueExpunge(const BmString& account, const BmString& mailbox, uint32 uid) = 0;
+	// keepLocal: only the server copy is obsolete (e.g. a re-saved draft)
+	virtual void QueueExpunge(
+		const BmString& account, const BmString& mailbox, uint32 uid, bool keepLocal = false) = 0;
 	virtual void QueueAppend(const BmString& account, const BmString& mailbox,
 		const node_ref& localMail, uint32 flags, const BmString& messageId) = 0;
 	virtual void QueueMailboxOp(const BmString& account, MailboxOp op, const BmString& mailbox,
@@ -76,6 +78,18 @@ IMPEXPBMMAILKIT bool BmParseImapUid(const BmString& s, uint32& uidValidity, uint
 // IMAP system flags <-> Beam's single-valued mail status (+ flagged attribute)
 IMPEXPBMMAILKIT uint32 BmImapFlagsForStatus(const BmString& status, bool flagged);
 IMPEXPBMMAILKIT const char* BmStatusForImapFlags(uint32 flags);
+
+class BmMail;
+
+// IMAP account (name) of the receiving account behind a mail's identity,
+// empty if that is no IMAP account
+IMPEXPBMMAILKIT BmString BmImapAccountForIdentity(const BmString& identityName);
+// local sub-path of the mirror of the account's special mailbox
+// ("\\Sent", "\\Drafts"), empty if unavailable; mailbox gets the wire name
+IMPEXPBMMAILKIT BmString BmImapSpecialFolder(
+	const BmString& account, const char* specialUse, BmString& mailbox);
+// files a successfully sent mail into the IMAP Sent mailbox of its identity
+IMPEXPBMMAILKIT void BmImapFileSentMail(BmMail* mail);
 
 // directory attributes marking a local folder as an IMAP mailbox mirror
 extern IMPEXPBMMAILKIT const char* BM_FOLDER_ATTR_IMAP_ACCOUNT;

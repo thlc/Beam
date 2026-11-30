@@ -33,6 +33,7 @@ using namespace BmEncoding;
 #include "BmPrefs.h"
 #include "BmRosterBase.h"
 #include "BmSmtp.h"
+#include "BmImapBridge.h"
 #include "BmSmtpAccount.h"
 #include "BmUtil.h"
 
@@ -631,6 +632,7 @@ BmSmtp::StateSendMails()
 				mail->MarkAs(BM_MAIL_STATUS_SENT);
 				mail->ApplyOutboundFilters();
 				// give filters a chance that check for 'Sent'-status...
+				BmImapFileSentMail(mail.Get());
 			}
 		} catch (BM_runtime_error& err) {
 			// a problem occurred, we tell the user:

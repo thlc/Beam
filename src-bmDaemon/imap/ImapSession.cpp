@@ -503,8 +503,12 @@ Session::ExecOp(const Op& op)
 			std::string set = SequenceSet(op.uids);
 			c.UidStore(set, "+FLAGS.SILENT", std::vector<std::string>(1, "\\Deleted"));
 			c.UidExpunge(set);
-			for (size_t i = 0; i < op.uids.size(); ++i)
-				RemoveLocal(op.mailbox, op.uids[i]);
+			for (size_t i = 0; i < op.uids.size(); ++i) {
+				if (op.flags & Op::EXPUNGE_KEEP_LOCAL)
+					mIndex[op.mailbox].erase(op.uids[i]);
+				else
+					RemoveLocal(op.mailbox, op.uids[i]);
+			}
 			break;
 		}
 		case Op::APPEND:

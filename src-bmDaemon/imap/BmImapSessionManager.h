@@ -46,7 +46,7 @@ public:
 	void QueueFlags(const BmString& account, const BmString& mailbox, uint32 uid, uint32 flags);
 	void QueueMove(const BmString& account, const BmString& fromMailbox, uint32 uid,
 		const BmString& toMailbox, const BmString& messageId);
-	void QueueExpunge(const BmString& account, const BmString& mailbox, uint32 uid);
+	void QueueExpunge(const BmString& account, const BmString& mailbox, uint32 uid, bool keepLocal);
 	void QueueAppend(const BmString& account, const BmString& mailbox, const node_ref& localMail,
 		uint32 flags, const BmString& messageId);
 	void QueueMailboxOp(const BmString& account, MailboxOp op, const BmString& mailbox,

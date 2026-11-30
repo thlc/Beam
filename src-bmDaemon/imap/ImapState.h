@@ -54,7 +54,7 @@ struct Op {
 	enum Type {
 		FLAGS,			 // mailbox, uids[0], flags = desired managed flags
 		MOVE,			 // mailbox -> target, uids, messageId (UIDPLUS fallback)
-		EXPUNGE,		 // mailbox, uids: \Deleted + UID EXPUNGE
+		EXPUNGE,		 // mailbox, uids: \Deleted + UID EXPUNGE (flags: EXPUNGE_KEEP_LOCAL)
 		APPEND,			 // target, localId, flags, messageId
 		CREATE,			 // mailbox
 		DELETE_MAILBOX,	 // mailbox
@@ -62,6 +62,9 @@ struct Op {
 		SUBSCRIBE,		 // mailbox
 		UNSUBSCRIBE		 // mailbox
 	};
+
+	// EXPUNGE only: the local copy is still wanted (e.g. a re-saved draft)
+	static const unsigned EXPUNGE_KEEP_LOCAL = 1;
 
 	Op() : id(0), type(FLAGS), flags(0), attempts(0) {}
 

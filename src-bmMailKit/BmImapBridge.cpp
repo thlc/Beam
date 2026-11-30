@@ -7,8 +7,17 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include <Directory.h>
+#include <Entry.h>
+
+#include "BmIdentity.h"
 #include "BmImapAccount.h"
+#include "BmLogHandler.h"
 #include "BmMail.h"
+#include "BmMailFolder.h"
+#include "BmMailFolderList.h"
+#include "BmMailRef.h"
+#include "BmRecvAccount.h"
 
 BmImapBridge* TheImapBridge = NULL;
 
@@ -69,4 +78,56 @@ BmStatusForImapFlags(uint32 flags)
 	if (flags & BM_IMAP_FLAG_SEEN)
 		return BM_MAIL_STATUS_READ;
 	return BM_MAIL_STATUS_NEW;
+}
+
+BmString
+BmImapAccountForIdentity(const BmString& identityName)
+{
+	if (!identityName.Length())
+		return BmString();
+	BmRef<BmListModelItem> identItem = TheIdentityList->FindItemByKey(identityName);
+	BmIdentity* ident = dynamic_cast<BmIdentity*>(identItem.Get());
+	if (!ident)
+		return BmString();
+	BmRef<BmListModelItem> accItem = TheRecvAccountList->FindItemByKey(ident->RecvAccount());
+	BmImapAccount* acc = dynamic_cast<BmImapAccount*>(accItem.Get());
+	return acc ? acc->Name() : BmString();
+}
+
+BmString
+BmImapSpecialFolder(const BmString& account, const char* specialUse, BmString& mailbox)
+{
+	mailbox.Truncate(0);
+	if (!TheImapBridge || !account.Length())
+		return BmString();
+	mailbox = TheImapBridge->SpecialMailbox(account, specialUse);
+	if (!mailbox.Length())
+		return BmString();
+	BmString path = TheImapBridge->LocalFolderFor(account, mailbox);
+	if (!path.Length() || !TheMailFolderList->FindMailFolderBySubPath(path))
+		return BmString();
+	return path;
+}
+
+void
+BmImapFileSentMail(BmMail* mail)
+{
+	BmString account = BmImapAccountForIdentity(mail->IdentityName());
+	BmString mailbox;
+	BmString path = BmImapSpecialFolder(account, "\\Sent", mailbox);
+	BmMailRef* ref = mail->MailRef();
+	if (!path.Length() || !ref)
+		return;
+	BmRef<BmMailFolder> folder = TheMailFolderList->FindMailFolderBySubPath(path);
+	BDirectory dir(folder->EntryRefPtr());
+	BEntry entry(ref->EntryRefPtr());
+	BmString name = ref->EntryRef().name;
+	for (int32 i = 1; dir.Contains(name.String()); ++i)
+		name = BmString(ref->EntryRef().name) << "_" << i;
+	if (entry.MoveTo(&dir, name.String()) != B_OK) {
+		BM_LOGERR(BmString("Could not move sent mail into ") << path);
+		return;
+	}
+	TheImapBridge->QueueAppend(account, mailbox, ref->NodeRef(), BM_IMAP_FLAG_SEEN,
+		mail->GetFieldVal(BM_FIELD_MESSAGE_ID));
 }

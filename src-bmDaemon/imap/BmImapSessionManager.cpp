@@ -309,10 +309,12 @@ BmImapSessionManager::QueueMove(const BmString& account, const BmString& fromMai
 }
 
 void
-BmImapSessionManager::QueueExpunge(const BmString& account, const BmString& mailbox, uint32 uid)
+BmImapSessionManager::QueueExpunge(
+	const BmString& account, const BmString& mailbox, uint32 uid, bool keepLocal)
 {
 	imap::Op op;
 	op.type = imap::Op::EXPUNGE;
+	op.flags = keepLocal ? imap::Op::EXPUNGE_KEEP_LOCAL : 0;
 	op.mailbox = mailbox.String();
 	op.uids.push_back(uid);
 	Enqueue(account, op);

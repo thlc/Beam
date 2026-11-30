@@ -12,6 +12,7 @@
 #include <Entry.h>
 #include <MessageFilter.h>
 
+#include "BmImapActions.h"
 #include "BmRefManager.h"
 #include "BmWindow.h"
 
@@ -169,6 +170,7 @@ private:
 	bool mModified;
 	bool mHasNeverBeenSaved;
 	bool mHasBeenSent;
+	BmImapMailInfo mImapDraft;  // server copy of the draft being edited
 
 	BFilePanel* mAttachPanel;
 
