@@ -86,7 +86,7 @@ class BmPrefsRecvMailView : public BmPrefsView {
 		BM_HOME_FOLDER_SELECTED = 'bmHS',
 		BM_CHECK_MAIL_CHANGED = 'bmCC',
 		BM_CHECK_EVERY_CHANGED = 'bmCE',
-		BM_REMOVE_MAIL_CHANGED = 'bmRC',
+		BM_USE_IDLE_CHANGED = 'bmUI',
 		BM_PWD_STORED_CHANGED = 'bmPC',
 		BM_CHECK_AND_SUGGEST = 'bmCS',
 		BM_ADD_IMAP_ACCOUNT = 'bmAI',
@@ -130,7 +130,6 @@ private:
 	BmTextControl* mPwdControl;
 	BmTextControl* mServerControl;
 	BmTextControl* mCheckIntervalControl;
-	BmTextControl* mDeleteMailDelayControl;
 	BmTextControl* mClientCertControl;
 	BmTextControl* mAcceptedCertControl;
 	BmMenuControl* mEncryptionControl;
@@ -138,7 +137,7 @@ private:
 	BmMenuControl* mFilterChainControl;
 	BmMenuControl* mHomeFolderControl;
 	BmCheckControl* mCheckAccountControl;
-	BmCheckControl* mRemoveMailControl;
+	BmCheckControl* mUseIdleControl;
 	BmCheckControl* mStorePwdControl;
 	BmCheckControl* mCheckEveryControl;
 	BmCheckControl* mAutoCheckIfPppUpControl;
@@ -149,7 +148,6 @@ private:
 	MButton* mSelectClientCertButton;
 	MButton* mClearAcceptedCertButton;
 	MStringView* mMinutesLabel;
-	MStringView* mDaysLabel;
 
 	BFilePanel* mClientCertPanel;
 

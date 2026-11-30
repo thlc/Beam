@@ -19,6 +19,8 @@
 #include "BmMailFolder.h"
 #include "BmMailFolderList.h"
 #include "BmMailFolderView.h"
+#include "BmImapActions.h"
+#include "BmImapFoldersWin.h"
 #include "BmMailMover.h"
 #include "BmMailRefView.h"
 #include "BmMsgTypes.h"
@@ -445,8 +447,12 @@ BmMailFolderView::MessageReceived(BMessage* msg)
 					// second step, do it if user said ok:
 					if (buttonPressed == 1) {
 						BmString newName = msg->FindString("entry_text");
-						if (newName.Length() > 0)
-							folder->CreateSubFolder(newName.String());
+						BmImapFolderInfo imapInfo = BmReadImapFolderInfo(folder.Get());
+						BmString complaint;
+						if (!BmImapCheckNewFolder(imapInfo, newName, complaint))
+							ShowAlertWithType(complaint, B_WARNING_ALERT);
+						else if (newName.Length() > 0 && folder->CreateSubFolder(newName.String()))
+							BmImapFolderCreated(imapInfo, newName);
 					}
 				}
 				break;
@@ -466,8 +472,12 @@ BmMailFolderView::MessageReceived(BMessage* msg)
 					// second step, do it if user said ok:
 					if (buttonPressed == 1) {
 						BmString newName = msg->FindString("entry_text");
-						if (newName.Length() > 0)
-							folder->Rename(newName.String());
+						BmImapFolderInfo imapInfo = BmReadImapFolderInfo(folder.Get());
+						BmString complaint;
+						if (!BmImapCheckRenameFolder(imapInfo, newName, complaint))
+							ShowAlertWithType(complaint, B_WARNING_ALERT);
+						else if (newName.Length() > 0 && folder->Rename(newName.String()))
+							BmImapFolderRenamed(imapInfo, newName);
 					}
 				}
 				break;
@@ -488,8 +498,22 @@ BmMailFolderView::MessageReceived(BMessage* msg)
 					alert->Go(new BInvoker(new BMessage(BMM_DELETE_MAILFOLDER), BMessenger(this)));
 				} else {
 					// second step, do it if user said ok:
-					if (buttonPressed == 0)
-						folder->MoveToTrash();
+					BmImapFolderInfo imapInfo = BmReadImapFolderInfo(folder.Get());
+					BmString complaint;
+					if (buttonPressed == 0 && !BmImapCheckDeleteFolder(imapInfo, complaint))
+						ShowAlertWithType(complaint, B_WARNING_ALERT);
+					else if (buttonPressed == 0 && folder->MoveToTrash())
+						BmImapFolderDeleted(imapInfo);
+				}
+				break;
+			}
+			case BMM_IMAP_FOLDERS:
+			{
+				folder = CurrentFolder();
+				if (folder) {
+					BmImapFolderInfo info = BmReadImapFolderInfo(folder.Get());
+					if (info.account.Length())
+						BmImapFoldersWin::Show(info.account);
 				}
 				break;
 			}
@@ -640,6 +664,13 @@ BmMailFolderView::ShowMenu(BPoint point)
 		item = new BMenuItem("Delete folder" B_UTF8_ELLIPSIS, new BMessage(BMM_DELETE_MAILFOLDER));
 		item->SetTarget(this);
 		theMenu->AddItem(item);
+
+		if (BmReadImapFolderInfo(folder.Get()).account.Length()) {
+			theMenu->AddSeparatorItem();
+			item = new BMenuItem("IMAP folders" B_UTF8_ELLIPSIS, new BMessage(BMM_IMAP_FOLDERS));
+			item->SetTarget(this);
+			theMenu->AddItem(item);
+		}
 
 		theMenu->AddSeparatorItem();
 

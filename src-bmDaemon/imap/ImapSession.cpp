@@ -593,8 +593,19 @@ Session::RunOps()
 			mOps.Done(op.id);
 		}
 	}
-	if (mListDirty && !mStop)
+	if (mListDirty && !mStop) {
 		SyncMailboxList();
+		// mailboxes that just became mirrored (created, subscribed)
+		for (size_t i = 0; i < mSynced.size() && !mStop; ++i) {
+			if (mState.Get(mSynced[i]).uidValidity)
+				continue;
+			try {
+				SyncMailbox(mSynced[i]);
+			} catch (CommandError& e) {
+				Log("sync of " + DecodeMailboxName(mSynced[i]) + " failed: " + e.what());
+			}
+		}
+	}
 }
 
 // ---------------------------------------------------------------- waiting

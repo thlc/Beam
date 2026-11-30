@@ -56,9 +56,9 @@ public:
 	void RemoveMailRef(const node_ref& nref);
 	void UpdateMailRef(const node_ref& nref);
 	void UpdateName(const entry_ref& eref);
-	void CreateSubFolder(BmString name);
-	void Rename(BmString newName);
-	void MoveToTrash();
+	bool CreateSubFolder(BmString name);
+	bool Rename(BmString newName);
+	bool MoveToTrash();
 	bool IsOutbound();
 	bool Exists() const;
 

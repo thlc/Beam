@@ -49,6 +49,25 @@ void BmImapMailMoved(const BmImapMailInfo& source, const entry_ref& movedRef,
 // mail does not belong to an IMAP account with a Trash, or is in it already.
 BmString BmImapTrashFolderFor(const BmImapMailInfo& info);
 
+class BmMailFolder;
+
+BmImapFolderInfo BmReadImapFolderInfo(const BmMailFolder* folder);
+inline bool BmImapIsAccountRoot(const BmImapFolderInfo& info)
+{
+	return info.account.Length() && !info.mailbox.Length();
+}
+
+// Folder operations: Check... returns false (with a reason) if the local
+// operation must not happen, the others queue the server operation after
+// the local one succeeded. 'parent' may be an account root.
+bool BmImapCheckNewFolder(const BmImapFolderInfo& parent, const BmString& name, BmString& complaint);
+void BmImapFolderCreated(const BmImapFolderInfo& parent, const BmString& name);
+bool BmImapCheckRenameFolder(
+	const BmImapFolderInfo& folder, const BmString& newName, BmString& complaint);
+void BmImapFolderRenamed(const BmImapFolderInfo& folder, const BmString& newName);
+bool BmImapCheckDeleteFolder(const BmImapFolderInfo& folder, BmString& complaint);
+void BmImapFolderDeleted(const BmImapFolderInfo& folder);
+
 // The mail is about to be deleted for good (from an IMAP Trash, or an
 // account without one): remove it from the server too.
 void BmImapMailDeleted(const BmImapMailInfo& info);

@@ -10,7 +10,12 @@
 #include <ctype.h>
 #include <strings.h>
 
+#include <algorithm>
+#include <vector>
+
 #include "BmImapBridge.h"
+#include "BmMailFolder.h"
+#include "ImapUtil.h"
 #include "BmLogHandler.h"
 #include "BmMail.h"
 #include "BmStorageUtil.h"
@@ -133,4 +138,135 @@ BmImapMailDeleted(const BmImapMailInfo& info)
 {
 	if (TheImapBridge && info.IsOnServer())
 		TheImapBridge->QueueExpunge(info.account, info.mailbox, info.uid);
+}
+
+// ---------------------------------------------------------------- folders
+
+BmImapFolderInfo
+BmReadImapFolderInfo(const BmMailFolder* folder)
+{
+	BDirectory dir(folder->EntryRefPtr());
+	return BmReadImapFolderInfo(dir);
+}
+
+static char
+DelimiterFor(const BmString& account, const BmString& mailbox)
+{
+	char fallback = '/';
+	std::vector<BmImapBridge::MailboxEntry> boxes = TheImapBridge->Mailboxes(account);
+	for (size_t i = 0; i < boxes.size(); ++i) {
+		if (boxes[i].wireName == mailbox && boxes[i].delimiter)
+			return boxes[i].delimiter;
+		if (boxes[i].delimiter)
+			fallback = boxes[i].delimiter;
+	}
+	return fallback;
+}
+
+static BmString
+ChildWireName(const BmImapFolderInfo& parent, const BmString& name)
+{
+	BmString wire;
+	if (parent.mailbox.Length())
+		wire << parent.mailbox << DelimiterFor(parent.account, parent.mailbox);
+	wire << imap::EncodeMailboxName(name.String()).c_str();
+	return wire;
+}
+
+static bool
+CheckName(const BmImapFolderInfo& info, const BmString& name, BmString& complaint)
+{
+	char delimiter = DelimiterFor(info.account, info.mailbox);
+	if (name.FindFirst(delimiter) >= 0 || name.FindFirst('/') >= 0) {
+		complaint = BmString("Folder names of this account must not contain '") << delimiter
+																				 << "'.";
+		return false;
+	}
+	return true;
+}
+
+bool
+BmImapCheckNewFolder(const BmImapFolderInfo& parent, const BmString& name, BmString& complaint)
+{
+	if (!TheImapBridge || !parent.account.Length())
+		return true;
+	return CheckName(parent, name, complaint);
+}
+
+void
+BmImapFolderCreated(const BmImapFolderInfo& parent, const BmString& name)
+{
+	if (!TheImapBridge || !parent.account.Length())
+		return;
+	TheImapBridge->QueueMailboxOp(
+		parent.account, BmImapBridge::MAILBOX_CREATE, ChildWireName(parent, name));
+}
+
+bool
+BmImapCheckRenameFolder(
+	const BmImapFolderInfo& folder, const BmString& newName, BmString& complaint)
+{
+	if (!TheImapBridge || !folder.account.Length())
+		return true;
+	if (BmImapIsAccountRoot(folder)) {
+		complaint = "This folder holds an IMAP account, rename the account in the preferences.";
+		return false;
+	}
+	if (folder.mailbox.ICompare("INBOX") == 0) {
+		complaint = "The INBOX can not be renamed.";
+		return false;
+	}
+	return CheckName(folder, newName, complaint);
+}
+
+void
+BmImapFolderRenamed(const BmImapFolderInfo& folder, const BmString& newName)
+{
+	if (!TheImapBridge || !folder.IsMailbox())
+		return;
+	char delimiter = DelimiterFor(folder.account, folder.mailbox);
+	BmImapFolderInfo parent;
+	parent.account = folder.account;
+	int32 pos = folder.mailbox.FindLast(delimiter);
+	if (pos > 0)
+		folder.mailbox.CopyInto(parent.mailbox, 0, pos);
+	TheImapBridge->QueueMailboxOp(folder.account, BmImapBridge::MAILBOX_RENAME, folder.mailbox,
+		ChildWireName(parent, newName));
+}
+
+bool
+BmImapCheckDeleteFolder(const BmImapFolderInfo& folder, BmString& complaint)
+{
+	if (!TheImapBridge || !folder.account.Length())
+		return true;
+	if (BmImapIsAccountRoot(folder)) {
+		complaint = "This folder holds an IMAP account, remove the account in the preferences.";
+		return false;
+	}
+	if (folder.mailbox.ICompare("INBOX") == 0) {
+		complaint = "The INBOX can not be deleted.";
+		return false;
+	}
+	return true;
+}
+
+void
+BmImapFolderDeleted(const BmImapFolderInfo& folder)
+{
+	if (!TheImapBridge || !folder.IsMailbox())
+		return;
+	// sub-mailboxes first, deepest first: servers keep them otherwise
+	char delimiter = DelimiterFor(folder.account, folder.mailbox);
+	BmString prefix = folder.mailbox + BmString(&delimiter, 1);
+	std::vector<BmString> children;
+	std::vector<BmImapBridge::MailboxEntry> boxes = TheImapBridge->Mailboxes(folder.account);
+	for (size_t i = 0; i < boxes.size(); ++i) {
+		if (boxes[i].wireName.Compare(prefix, prefix.Length()) == 0)
+			children.push_back(boxes[i].wireName);
+	}
+	std::sort(children.begin(), children.end(),
+		[](const BmString& a, const BmString& b) { return a.Length() > b.Length(); });
+	for (size_t i = 0; i < children.size(); ++i)
+		TheImapBridge->QueueMailboxOp(folder.account, BmImapBridge::MAILBOX_DELETE, children[i]);
+	TheImapBridge->QueueMailboxOp(folder.account, BmImapBridge::MAILBOX_DELETE, folder.mailbox);
 }

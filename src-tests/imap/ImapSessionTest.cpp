@@ -412,6 +412,7 @@ RunScenario(bool qresync)
 			Other o;
 			o.c.Create(box);
 			o.c.Subscribe(box, true);
+			o.Append(box, "in subscribed");
 		}
 		s.SyncMailboxList();
 		CHECK(store.mMailboxes.count(box) == 1);
@@ -426,6 +427,7 @@ RunScenario(bool qresync)
 		ops.Enqueue(sub);
 		s.RunOps();
 		CHECK(store.mMailboxes.count(box) == 1);
+		CHECK(store.Count(box) == 1);  // synced right away
 	}
 
 	// UIDVALIDITY change: mailbox recreated by another client

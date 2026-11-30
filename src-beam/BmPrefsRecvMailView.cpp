@@ -258,11 +258,8 @@ BmPrefsRecvMailView::BmPrefsRecvMailView()
 								new BMessage(BM_CHECK_EVERY_CHANGED), this),
 							mCheckIntervalControl = new BmTextControl("", false, 4),
 							mMinutesLabel = new MStringView("minutes"), new Space(), 0),
-						new HGroup(mRemoveMailControl
-								   = new BmCheckControl("Remove mails from server after",
-									   new BMessage(BM_REMOVE_MAIL_CHANGED), this),
-							mDeleteMailDelayControl = new BmTextControl("", false, 4),
-							mDaysLabel = new MStringView("days"), new Space(), 0),
+						mUseIdleControl = new BmCheckControl("Push new mail immediately (IDLE)",
+							new BMessage(BM_USE_IDLE_CHANGED), this),
 						new Space(minimax(0, 10, 0, 10)),
 						mStorePwdControl = new BmCheckControl("Store password on disk (UNSAFE!)",
 							new BMessage(BM_PWD_STORED_CHANGED), this),
@@ -302,8 +299,7 @@ BmPrefsRecvMailView::~BmPrefsRecvMailView()
 	TheBubbleHelper->SetHelp(mCheckAccountControl, NULL);
 	TheBubbleHelper->SetHelp(mCheckEveryControl, NULL);
 	TheBubbleHelper->SetHelp(mCheckIntervalControl, NULL);
-	TheBubbleHelper->SetHelp(mRemoveMailControl, NULL);
-	TheBubbleHelper->SetHelp(mDeleteMailDelayControl, NULL);
+	TheBubbleHelper->SetHelp(mUseIdleControl, NULL);
 	TheBubbleHelper->SetHelp(mStorePwdControl, NULL);
 	TheBubbleHelper->SetHelp(mEncryptionControl, NULL);
 	TheBubbleHelper->SetHelp(mAuthControl, NULL);
@@ -369,14 +365,10 @@ BmPrefsRecvMailView::Initialize()
 	TheBubbleHelper->SetHelp(mCheckIntervalControl,
 		"Here you can enter the interval (in minutes)\n"
 		"between automatic checks.");
-	TheBubbleHelper->SetHelp(mRemoveMailControl,
-		"Checking this makes Beam remove each mail \n"
-		"from the server after retrieving them.");
-	TheBubbleHelper->SetHelp(mDeleteMailDelayControl,
-		"Here you can enter the delay (in days)\n"
-		"for downloaded mails to be removed from\n"
-		"the server.\n"
-		"Enter 0 to have the mails removed immediately.");
+	TheBubbleHelper->SetHelp(mUseIdleControl,
+		"Keeps a connection to the server open, so that new mail\n"
+		"shows up as soon as it arrives (IMAP IDLE).\n"
+		"Otherwise the inbox is checked every minute.");
 	TheBubbleHelper->SetHelp(mStorePwdControl,
 		"Checking this allows Beam to store the given \n"
 		"password unsafely on disk.\n"
@@ -446,8 +438,7 @@ BmPrefsRecvMailView::Initialize()
 	mCheckAccountControl->SetTarget(this);
 	mCheckEveryControl->SetTarget(this);
 	mCheckIntervalControl->SetTarget(this);
-	mRemoveMailControl->SetTarget(this);
-	mDeleteMailDelayControl->SetTarget(this);
+	mUseIdleControl->SetTarget(this);
 	mStorePwdControl->SetTarget(this);
 
 	AddItemToMenu(mEncryptionControl->Menu(),
@@ -625,9 +616,6 @@ BmPrefsRecvMailView::MessageReceived(BMessage* msg)
 						mCurrAcc->Server(mServerControl->Text());
 					else if (source == mCheckIntervalControl)
 						mCurrAcc->CheckInterval(int16(MAX(0, atoi(mCheckIntervalControl->Text()))));
-					else if (source == mDeleteMailDelayControl)
-						mCurrAcc->DeleteMailDelay(
-							uint16(MAX(0, atoi(mDeleteMailDelayControl->Text()))));
 					else if (source == mClientCertControl)
 						mCurrAcc->ClientCertificate(mClientCertControl->Text());
 					NoticeChange();
@@ -657,20 +645,11 @@ BmPrefsRecvMailView::MessageReceived(BMessage* msg)
 				NoticeChange();
 				break;
 			}
-			case BM_REMOVE_MAIL_CHANGED:
+			case BM_USE_IDLE_CHANGED:
 			{
-				if (mCurrAcc) {
-					bool val = mRemoveMailControl->Value();
-					mCurrAcc->DeleteMailFromServer(val);
-					mDeleteMailDelayControl->SetEnabled(val);
-					if (!val) {
-						mDeleteMailDelayControl->SetTextSilently("");
-						if (mCurrAcc)
-							mCurrAcc->DeleteMailDelay(0);
-					}
-					mDaysLabel->SetHighColor(tint_color(
-						ui_color(B_PANEL_TEXT_COLOR), val ? B_NO_TINT : B_DISABLED_MARK_TINT));
-					mDaysLabel->Invalidate();
+				BmImapAccount* imapAcc = dynamic_cast<BmImapAccount*>(mCurrAcc.Get());
+				if (imapAcc) {
+					imapAcc->UseIdle(mUseIdleControl->Value());
 					NoticeChange();
 				}
 				break;
@@ -929,8 +908,10 @@ BmPrefsRecvMailView::ShowAccount(int32 selection)
 	mAutoCheckIfPppUpControl->SetEnabled(enabled);
 	mCheckEveryControl->SetEnabled(enabled);
 	mCheckAndSuggestButton->SetEnabled(enabled);
-	mRemoveMailControl->SetEnabled(enabled);
+	mUseIdleControl->SetEnabled(enabled);
 	mStorePwdControl->SetEnabled(enabled);
+	// IMAP accounts mirror their mailboxes, mails are not filed elsewhere
+	mHomeFolderControl->SetEnabled(false);
 
 	mAuthControl->MakeEmpty();
 
@@ -949,13 +930,11 @@ BmPrefsRecvMailView::ShowAccount(int32 selection)
 		mCheckAccountControl->SetValue(0);
 		mAutoCheckIfPppUpControl->SetValue(0);
 		mCheckEveryControl->SetValue(0);
-		mRemoveMailControl->SetValue(0);
+		mUseIdleControl->SetValue(0);
 		mStorePwdControl->SetValue(0);
 		mPwdControl->SetEnabled(false);
 		mCheckIntervalControl->SetEnabled(false);
-		mDeleteMailDelayControl->SetEnabled(false);
 		mMinutesLabel->SetHighColor(tint_color(ui_color(B_PANEL_TEXT_COLOR), B_DISABLED_MARK_TINT));
-		mDaysLabel->SetHighColor(tint_color(ui_color(B_PANEL_TEXT_COLOR), B_DISABLED_MARK_TINT));
 		mClientCertControl->SetTextSilently("");
 		mAcceptedCertControl->SetTextSilently("");
 	} else {
@@ -992,17 +971,13 @@ BmPrefsRecvMailView::ShowAccount(int32 selection)
 					mCheckEveryControl->SetValue(mCurrAcc->CheckInterval() > 0 ? 1 : 0);
 					mCheckIntervalControl->SetTextSilently(
 						mCurrAcc->CheckIntervalString().String());
-					mRemoveMailControl->SetValue(mCurrAcc->DeleteMailFromServer());
-					mDeleteMailDelayControl->SetTextSilently(
-						mCurrAcc->DeleteMailDelayString().String());
+					BmImapAccount* imapAcc = dynamic_cast<BmImapAccount*>(mCurrAcc.Get());
+					mUseIdleControl->SetValue(imapAcc && imapAcc->UseIdle());
 					mStorePwdControl->SetValue(mCurrAcc->PwdStoredOnDisk());
 					mPwdControl->SetEnabled(mCurrAcc->PwdStoredOnDisk());
 					mCheckIntervalControl->SetEnabled(mCurrAcc->CheckInterval() > 0);
 					mMinutesLabel->SetHighColor(tint_color(ui_color(B_PANEL_TEXT_COLOR),
 						mCurrAcc->CheckInterval() > 0 ? B_NO_TINT : B_DISABLED_MARK_TINT));
-					mDeleteMailDelayControl->SetEnabled(mCurrAcc->DeleteMailFromServer());
-					mDaysLabel->SetHighColor(tint_color(ui_color(B_PANEL_TEXT_COLOR),
-						mCurrAcc->DeleteMailFromServer() ? B_NO_TINT : B_DISABLED_MARK_TINT));
 					mClientCertControl->SetTextSilently(mCurrAcc->ClientCertificate().String());
 					mAcceptedCertControl->SetTextSilently(mCurrAcc->AcceptedCertID().String());
 				}
@@ -1011,5 +986,4 @@ BmPrefsRecvMailView::ShowAccount(int32 selection)
 			mCurrAcc = NULL;
 	}
 	mMinutesLabel->Invalidate();
-	mDaysLabel->Invalidate();
 }

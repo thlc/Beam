@@ -484,36 +484,35 @@ BmMailFolder::UpdateMailRef(const node_ref& nref)
 	CreateSubFolder( name)
 		-	creates a new sub-folder of the given name in this mail-folder
 \*------------------------------------------------------------------------------*/
-void
+bool
 BmMailFolder::CreateSubFolder(BmString name)
 {
 	BDirectory thisDir(&mEntryRef);
-	if (thisDir.InitCheck() == B_OK) {
-		thisDir.CreateDirectory(name.String(), NULL);
-	}
+	return thisDir.InitCheck() == B_OK && thisDir.CreateDirectory(name.String(), NULL) == B_OK;
 }
 
 /*------------------------------------------------------------------------------*\
 	Rename( newName)
 		-	rename this folder to the given name
 \*------------------------------------------------------------------------------*/
-void
+bool
 BmMailFolder::Rename(BmString newName)
 {
 	BEntry entry(EntryRefPtr());
-	if (entry.InitCheck() == B_OK) {
-		status_t err;
-		if ((err = entry.Rename(newName.String())) != B_OK)
-			BM_THROW_RUNTIME(BmString("Could not rename mail-folder\n\nError:") << strerror(err));
-	}
+	if (entry.InitCheck() != B_OK)
+		return false;
+	status_t err;
+	if ((err = entry.Rename(newName.String())) != B_OK)
+		BM_THROW_RUNTIME(BmString("Could not rename mail-folder\n\nError:") << strerror(err));
+	return true;
 }
 
 /*------------------------------------------------------------------------------*\
 	MoveToTrash()
 		-	moves this folder to the trash
 \*------------------------------------------------------------------------------*/
-void
+bool
 BmMailFolder::MoveToTrash()
 {
-	::MoveToTrash(EntryRefPtr(), 1);
+	return ::MoveToTrash(EntryRefPtr(), 1);
 }

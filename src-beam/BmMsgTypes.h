@@ -56,6 +56,7 @@ enum {
 	BMM_NARROW_DOWN = 'bMdv',
 	BMM_SET_TIME_SPAN = 'bMdw',
 	BMM_TOGGLE_FLAGGED = 'bMdx',
+	BMM_IMAP_FOLDERS = 'bMdy',
 
 	// mail edit window
 	BMM_ATTACH = 'bMea',
