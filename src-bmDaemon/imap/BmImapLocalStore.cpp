@@ -508,9 +508,20 @@ BmImapLocalStore::AssignUid(
 	entry_ref ref;
 	if (!FindRef(localId, ref))
 		return;
-	MoveIntoMailbox(ref, wireName);
+	// inside the account tree the user's latest placement wins: a later
+	// move of this mail is still queued and will follow on the server
+	if (!IsInAccountTree(ref))
+		MoveIntoMailbox(ref, wireName);
 	mRefs[localId] = ref;
 	Tag(ref, wireName, uidValidity, uid, true);
+}
+
+bool
+BmImapLocalStore::IsInAccountTree(const entry_ref& ref) const
+{
+	BPath path(&ref);
+	BmString root = FullPath(mRoot) + "/";
+	return path.InitCheck() == B_OK && BmString(path.Path()).Compare(root, root.Length()) == 0;
 }
 
 bool

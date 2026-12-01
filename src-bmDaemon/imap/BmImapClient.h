@@ -5,6 +5,7 @@
 #ifndef _BmImapClient_h
 #define _BmImapClient_h
 
+#include <atomic>
 #include <memory>
 #include <string>
 #include <vector>
@@ -35,6 +36,8 @@ public:
 	void StartTls();
 	bool IsSecure() const;
 	void SetReadTimeout(int timeoutMs) { mTimeoutMs = timeoutMs; }
+	// reads and the TLS handshake give up soon after *flag becomes true
+	void SetAbortFlag(const std::atomic<bool>* flag);
 	void Close();
 
 	// fingerprint of a certificate the user chose to "accept permanently"
@@ -46,6 +49,7 @@ private:
 	BmNetEndpoint* mEndpoint;
 	int mTimeoutMs;
 	bool mConnected;
+	const std::atomic<bool>* mAbort;
 };
 
 /*------------------------------------------------------------------------------*\
@@ -67,6 +71,9 @@ public:
 
 	BmImapClient(BmImapAccount* account, const BmString& logName);
 	~BmImapClient();
+
+	// see BmImapEndpointTransport::SetAbortFlag()
+	void SetAbortFlag(const std::atomic<bool>* flag) { mAbort = flag; }
 
 	// Connects and negotiates encryption; authenticates with the given
 	// password unless the server greets with PREAUTH.
@@ -93,6 +100,7 @@ private:
 	std::unique_ptr<BmImapEndpointTransport> mTransport;
 	std::unique_ptr<imap::Connection> mConnection;
 	uint64 mBytesReceived;
+	const std::atomic<bool>* mAbort;
 };
 
 #endif

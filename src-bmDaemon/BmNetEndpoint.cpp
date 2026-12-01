@@ -26,7 +26,8 @@ const char* const BmNetEndpoint::MSG_ACCEPTED_CERT_ID = "bm:acccrtid";
 \*------------------------------------------------------------------------------*/
 BmNetEndpoint::BmNetEndpoint()
 	: mSocket(new BNetEndpoint(SOCK_STREAM)),
-	  mStopRequested(false)
+	  mStopRequested(false),
+	  mAbort(NULL)
 {
 }
 

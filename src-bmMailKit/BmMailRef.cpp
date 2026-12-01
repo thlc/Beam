@@ -623,7 +623,8 @@ BmMailRef::QueueFlagChangeForServer()
 	if (!TheImapBridge || !mAccount.Length() || !mImapFolder.Length()
 		|| !BmParseImapUid(mImapUID, uidValidity, uid))
 		return;
-	TheImapBridge->QueueFlags(mAccount, mImapFolder, uid, BmImapFlagsForStatus(mStatus, mFlagged));
+	TheImapBridge->QueueFlags(
+		mAccount, mImapFolder, uidValidity, uid, BmImapFlagsForStatus(mStatus, mFlagged));
 }
 
 /*------------------------------------------------------------------------------*\

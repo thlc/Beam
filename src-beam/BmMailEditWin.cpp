@@ -948,7 +948,8 @@ BmMailEditWin::SendMail(bool sendNow)
 	}
 	if (mImapDraft.IsOnServer() && TheImapBridge && mail->MailRef()) {
 		// the server copy of this draft is obsolete now
-		TheImapBridge->QueueExpunge(mImapDraft.account, mImapDraft.mailbox, mImapDraft.uid, true);
+		TheImapBridge->QueueExpunge(mImapDraft.account, mImapDraft.mailbox, mImapDraft.uidValidity,
+			mImapDraft.uid, true);
 		BNode node(mail->MailRef()->EntryRefPtr());
 		node.RemoveAttr(BM_MAIL_ATTR_IMAP_FOLDER);
 		node.RemoveAttr(BM_MAIL_ATTR_IMAP_UID);
@@ -1320,11 +1321,11 @@ BmMailEditWin::SaveMail(bool saveForSend)
 					// dropped from the server once the mail is really sent
 					mImapDraft = previous;
 				else if (appendDraft)
-					replaced = BmImapBridge::ExpungeAfter(
-						previous.account, previous.mailbox, previous.uid, true);
+					replaced = BmImapBridge::ExpungeAfter(previous.account, previous.mailbox,
+						previous.uidValidity, previous.uid, true);
 				else
-					TheImapBridge->QueueExpunge(
-						previous.account, previous.mailbox, previous.uid, true);
+					TheImapBridge->QueueExpunge(previous.account, previous.mailbox,
+						previous.uidValidity, previous.uid, true);
 			}
 			if (appendDraft) {
 				TheImapBridge->QueueAppend(imapAccount, draftsMailbox,

@@ -295,11 +295,30 @@ TestExpungeWithoutUidplus()
 	c.UidExpunge("5");
 	CHECK_EQ(t.Output(), "bm5 UID SEARCH DELETED\r\nbm6 EXPUNGE\r\n");
 
+	// EXPUNGE refused: the other client's \\Deleted is restored anyway
+	t.ClearOutput();
+	t.Feed("* SEARCH 5 7\r\nbm7 OK\r\nbm8 OK\r\nbm9 NO [EXPUNGEISSUED] no\r\nbm10 OK\r\n");
+	CHECK_THROWS(c.UidExpunge("5"), CommandError);
+	CHECK_EQ(t.Output(), "bm7 UID SEARCH DELETED\r\n"
+		"bm8 UID STORE 7 -FLAGS.SILENT (\\Deleted)\r\n"
+		"bm9 EXPUNGE\r\n"
+		"bm10 UID STORE 7 +FLAGS.SILENT (\\Deleted)\r\n");
+
 	// none of ours deleted: no EXPUNGE at all
 	t.ClearOutput();
-	t.Feed("* SEARCH 7\r\nbm7 OK\r\n");
+	t.Feed("* SEARCH 7\r\nbm11 OK\r\n");
 	c.UidExpunge("5");
-	CHECK_EQ(t.Output(), "bm7 UID SEARCH DELETED\r\n");
+	CHECK_EQ(t.Output(), "bm11 UID SEARCH DELETED\r\n");
+}
+
+// inputs found by ImapFuzz
+static void
+TestFuzzRegressions()
+{
+	MemoryTransport t("* OK ready\r\n* VANISHED\r\nbm1 OK\r\n");
+	Connection c(t);
+	c.ReadGreeting();
+	CHECK_THROWS(c.Select("INBOX"), ProtocolError);
 }
 
 static void
@@ -464,6 +483,7 @@ main()
 	TestConnectionScripted();
 	TestAuthScripted();
 	TestExpungeWithoutUidplus();
+	TestFuzzRegressions();
 	const char* host = getenv("IMAP_TEST_HOST");
 	if (host && *host) {
 		sHost = host;

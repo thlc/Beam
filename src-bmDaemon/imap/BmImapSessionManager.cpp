@@ -171,6 +171,7 @@ BmImapSessionManager::Connect(Context* ctx)
 	}
 	BmImapLink* link = new BmImapLink(acc, ctx->logName);
 	std::unique_ptr<imap::Link> result(link);
+	link->Client().SetAbortFlag(&ctx->session->StopFlag());
 	try {
 		link->Client().Open(password);
 	} catch (imap::AuthError&) {
@@ -286,18 +287,38 @@ BmImapSessionManager::StartAll()
 	AccountsChanged();
 }
 
+/*
+ * Session threads are joined without holding mLock: a thread may be blocked
+ * on the network (aborted within 250 ms) or in a password prompt, and the
+ * GUI must keep using the bridge meanwhile. Stopping contexts stay in
+ * mContexts until joined, so ops queued for them are persisted to their op
+ * files and picked up by a restarted session.
+ */
 void
 BmImapSessionManager::StopAll()
 {
+	std::lock_guard<std::mutex> lifecycle(mLifecycleLock);
+	std::vector<Context*> stopping;
+	{
+		std::lock_guard<std::mutex> lock(mLock);
+		for (std::map<std::string, std::unique_ptr<Context> >::iterator it = mContexts.begin();
+			 it != mContexts.end(); ++it) {
+			it->second->session->Stop();
+			stopping.push_back(it->second.get());
+		}
+	}
+	JoinStopped(stopping);
 	std::lock_guard<std::mutex> lock(mLock);
-	for (std::map<std::string, std::unique_ptr<Context> >::iterator it = mContexts.begin();
-		 it != mContexts.end(); ++it)
-		it->second->session->Stop();
-	for (std::map<std::string, std::unique_ptr<Context> >::iterator it = mContexts.begin();
-		 it != mContexts.end(); ++it)
-		Stop(it->second.get());
-	DeliverFollowUpsLocked();
 	mContexts.clear();
+}
+
+void
+BmImapSessionManager::JoinStopped(const std::vector<Context*>& stopping)
+{
+	for (size_t i = 0; i < stopping.size(); ++i)
+		Stop(stopping[i]);
+	std::lock_guard<std::mutex> lock(mLock);
+	DeliverFollowUpsLocked();
 }
 
 void
@@ -315,27 +336,32 @@ BmImapSessionManager::AccountsChanged()
 				wanted[acc->Name().String()] = acc;
 		}
 	}
-	std::lock_guard<std::mutex> lock(mLock);
-	// renamed accounts: move their mirror and state along
-	for (std::map<std::string, std::unique_ptr<Context> >::iterator it = mContexts.begin();
-		 it != mContexts.end();) {
-		BmImapAccount* acc = it->second->accountRef.Get();
-		if (acc->Name() != it->second->account) {
-			Stop(it->second.get());
-			MigrateRenamedAccount(it->second->account, acc);
-			mContexts.erase(it++);
-		} else
-			++it;
+	std::lock_guard<std::mutex> lifecycle(mLifecycleLock);
+	// sessions of renamed, removed or reconfigured accounts
+	std::vector<Context*> stopping;
+	{
+		std::lock_guard<std::mutex> lock(mLock);
+		for (std::map<std::string, std::unique_ptr<Context> >::iterator it = mContexts.begin();
+			 it != mContexts.end(); ++it) {
+			Context* ctx = it->second.get();
+			std::map<std::string, BmRef<BmImapAccount> >::const_iterator w = wanted.find(it->first);
+			bool renamed = ctx->accountRef->Name() != ctx->account;
+			if (renamed || w == wanted.end()
+				|| ConfigSignature(w->second.Get()) != ctx->signature) {
+				ctx->session->Stop();
+				stopping.push_back(ctx);
+			}
+		}
 	}
-	// stop sessions of removed or reconfigured accounts
-	for (std::map<std::string, std::unique_ptr<Context> >::iterator it = mContexts.begin();
-		 it != mContexts.end();) {
-		std::map<std::string, BmRef<BmImapAccount> >::const_iterator w = wanted.find(it->first);
-		if (w == wanted.end() || ConfigSignature(w->second.Get()) != it->second->signature) {
-			Stop(it->second.get());
-			mContexts.erase(it++);
-		} else
-			++it;
+	JoinStopped(stopping);
+
+	std::lock_guard<std::mutex> lock(mLock);
+	for (size_t i = 0; i < stopping.size(); ++i) {
+		Context* ctx = stopping[i];
+		BmString name = ctx->account;
+		if (ctx->accountRef->Name() != name)
+			MigrateRenamedAccount(name, ctx->accountRef.Get());
+		mContexts.erase(name.String());
 	}
 	for (std::map<std::string, BmRef<BmImapAccount> >::const_iterator w = wanted.begin();
 		 w != wanted.end(); ++w) {
@@ -357,24 +383,26 @@ BmImapSessionManager::Enqueue(const BmString& account, const imap::Op& op)
 }
 
 void
-BmImapSessionManager::QueueFlags(
-	const BmString& account, const BmString& mailbox, uint32 uid, uint32 flags)
+BmImapSessionManager::QueueFlags(const BmString& account, const BmString& mailbox,
+	uint32 uidValidity, uint32 uid, uint32 flags)
 {
 	imap::Op op;
 	op.type = imap::Op::FLAGS;
 	op.mailbox = mailbox.String();
+	op.uidValidity = uidValidity;
 	op.uids.push_back(uid);
 	op.flags = flags;
 	Enqueue(account, op);
 }
 
 void
-BmImapSessionManager::QueueMove(const BmString& account, const BmString& fromMailbox, uint32 uid,
-	const BmString& toMailbox, const BmString& messageId)
+BmImapSessionManager::QueueMove(const BmString& account, const BmString& fromMailbox,
+	uint32 uidValidity, uint32 uid, const BmString& toMailbox, const BmString& messageId)
 {
 	imap::Op op;
 	op.type = imap::Op::MOVE;
 	op.mailbox = fromMailbox.String();
+	op.uidValidity = uidValidity;
 	op.target = toMailbox.String();
 	op.uids.push_back(uid);
 	op.messageId = messageId.String();
@@ -382,11 +410,12 @@ BmImapSessionManager::QueueMove(const BmString& account, const BmString& fromMai
 }
 
 void
-BmImapSessionManager::QueueExpunge(
-	const BmString& account, const BmString& mailbox, uint32 uid, bool keepLocal)
+BmImapSessionManager::QueueExpunge(const BmString& account, const BmString& mailbox,
+	uint32 uidValidity, uint32 uid, bool keepLocal)
 {
 	imap::Op op;
 	op.type = imap::Op::EXPUNGE;
+	op.uidValidity = uidValidity;
 	op.flags = keepLocal ? imap::Op::EXPUNGE_KEEP_LOCAL : 0;
 	op.mailbox = mailbox.String();
 	op.uids.push_back(uid);
@@ -406,6 +435,7 @@ BmImapSessionManager::QueueAppend(const BmString& account, const BmString& mailb
 	if (then.account.Length()) {
 		op.thenAccount = then.account.String();
 		op.thenMailbox = then.mailbox.String();
+		op.thenUidValidity = then.uidValidity;
 		op.thenUid = then.uid;
 		op.thenFlags = then.keepLocal ? imap::Op::EXPUNGE_KEEP_LOCAL : 0;
 	}
@@ -425,6 +455,7 @@ BmImapSessionManager::AppendDone(Context* ctx, const imap::Op& op)
 	imap::Op expunge;
 	expunge.type = imap::Op::EXPUNGE;
 	expunge.mailbox = op.thenMailbox;
+	expunge.uidValidity = op.thenUidValidity;
 	expunge.uids.push_back(op.thenUid);
 	expunge.flags = op.thenFlags;
 	{

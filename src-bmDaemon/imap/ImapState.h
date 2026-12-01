@@ -66,7 +66,8 @@ struct Op {
 	// EXPUNGE only: the local copy is still wanted (e.g. a re-saved draft)
 	static const unsigned EXPUNGE_KEEP_LOCAL = 1;
 
-	Op() : id(0), type(FLAGS), flags(0), attempts(0), thenUid(0), thenFlags(0) {}
+	Op() : id(0), type(FLAGS), uidValidity(0), flags(0), attempts(0), thenUidValidity(0), thenUid(0),
+		thenFlags(0) {}
 
 	std::string Describe() const;
 
@@ -75,6 +76,8 @@ struct Op {
 	std::string mailbox;
 	std::string target;
 	std::vector<uint32_t> uids;
+	// FLAGS, MOVE, EXPUNGE: mailbox UIDVALIDITY the uids belong to (0: unknown)
+	uint32_t uidValidity;
 	unsigned flags;
 	std::string localId;
 	std::string messageId;
@@ -85,6 +88,7 @@ struct Op {
 	// EXPUNGE. Empty thenAccount: nothing to do.
 	std::string thenAccount;
 	std::string thenMailbox;
+	uint32_t thenUidValidity;
 	uint32_t thenUid;
 	unsigned thenFlags;
 };
@@ -104,8 +108,13 @@ public:
 	uint64_t Enqueue(Op op);
 	bool Front(Op& op);
 	void Done(uint64_t id);
-	// increments attempts and moves the op to the back of the queue
-	void Retry(uint64_t id);
+	// records a failed attempt (order is kept: later ops may depend on it);
+	// returns the number of attempts so far
+	int CountAttempt(uint64_t id);
+	// a message moved on the server: queued single-message ops still naming
+	// its old (mailbox, uid) now name the new one
+	void Redirect(const std::string& mailbox, uint32_t uidValidity, uint32_t uid,
+		const std::string& newMailbox, uint32_t newUidValidity, uint32_t newUid);
 	size_t Size();
 	bool Empty() { return Size() == 0; }
 	std::vector<Op> Snapshot();

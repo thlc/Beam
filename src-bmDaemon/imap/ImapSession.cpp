@@ -36,6 +36,7 @@ Session::Session(LocalStore& store, StateFile& state, OpQueue& ops, const Connec
 	  mConnector(connector),
 	  mConfig(config),
 	  mIndexLoaded(false),
+	  mSyncFailuresReset(false),
 	  mListDirty(true),
 	  mStop(false),
 	  mWake(false),
@@ -75,13 +76,19 @@ Session::SetStatus(
 void
 Session::Wake()
 {
-	mWake = true;
+	{
+		// under the lock: a waiter between its predicate check and its wait
+		// would otherwise miss the notification
+		std::lock_guard<std::mutex> lock(mWaitLock);
+		mWake = true;
+	}
 	mWaitCond.notify_all();
 }
 
 void
 Session::RequestFullSync()
 {
+	mSyncFailuresReset = true;
 	mFullSyncRequested = true;
 	Wake();
 }
@@ -89,7 +96,10 @@ Session::RequestFullSync()
 void
 Session::Stop()
 {
-	mStop = true;
+	{
+		std::lock_guard<std::mutex> lock(mWaitLock);
+		mStop = true;
+	}
 	Wake();
 }
 
@@ -319,6 +329,13 @@ Session::SyncMailbox(const std::string& wireName)
 		for (size_t i = 0; i < uids.size(); ++i)
 			QuarantineLocal(wireName, uids[i]);
 		qresync = false;
+		// from now on the local copies belong to the new UIDVALIDITY: an
+		// interrupted download must not quarantine them next time
+		MailboxState reset;
+		reset.uidValidity = si.uidValidity;
+		mState.Set(wireName, reset);
+		mState.Save();
+		mStore.Commit();
 	}
 	// messages tagged with another uidvalidity (e.g. restored from backup)
 	{
@@ -408,13 +425,25 @@ Session::SyncMailbox(const std::string& wireName)
 void
 Session::FullSync()
 {
+	if (mSyncFailuresReset.exchange(false))
+		mSyncFailures.clear();
 	SyncMailboxList();
 	for (size_t i = 0; i < mSynced.size() && !mStop; ++i) {
 		RunOps();
+		const std::string& box = mSynced[i];
+		if (mSyncFailures[box] >= kMaxSyncFailures)
+			continue;
 		try {
-			SyncMailbox(mSynced[i]);
+			SyncMailbox(box);
+			mSyncFailures.erase(box);
 		} catch (CommandError& e) {
-			Log("sync of " + DecodeMailboxName(mSynced[i]) + " failed: " + e.what());
+			Log("sync of " + DecodeMailboxName(box) + " failed: " + e.what());
+		} catch (Error& e) {
+			// the connection is reset; a mailbox that keeps breaking it is
+			// left alone until the next requested full sync
+			if (++mSyncFailures[box] >= kMaxSyncFailures)
+				Log("skipping " + DecodeMailboxName(box) + " until the next check: " + e.what());
+			throw;
 		}
 	}
 }
@@ -435,13 +464,14 @@ Session::FindByMessageId(const std::string& wireName, const std::string& message
 }
 
 void
-Session::RenameIndex(const std::string& oldWire, const std::string& newWire)
+Session::RenameIndex(const std::string& oldWire, const std::string& newWire, char delimiter)
 {
 	std::vector<std::string> keys;
 	for (LocalIndex::const_iterator it = mIndex.begin(); it != mIndex.end(); ++it) {
 		const std::string& k = it->first;
 		if (k == oldWire
-			|| (k.size() > oldWire.size() && k.compare(0, oldWire.size(), oldWire) == 0))
+			|| (delimiter && k.size() > oldWire.size() && k.compare(0, oldWire.size(), oldWire) == 0
+				&& k[oldWire.size()] == delimiter))
 			keys.push_back(k);
 	}
 	for (size_t i = 0; i < keys.size(); ++i) {
@@ -452,6 +482,29 @@ Session::RenameIndex(const std::string& oldWire, const std::string& newWire)
 	}
 }
 
+/*
+ * Selects the op's mailbox and tells whether its uids still designate the
+ * messages they were taken from: after a UIDVALIDITY change the same uids
+ * may name other messages.
+ */
+bool
+Session::SelectForUidOp(const Op& op)
+{
+	EnsureSelected(op.mailbox);
+	uint32_t validity = op.uidValidity;
+	if (!validity && !op.uids.empty()) {
+		const LocalMailbox& box = mIndex[op.mailbox];
+		LocalMailbox::const_iterator it = box.find(op.uids[0]);
+		if (it != box.end())
+			validity = it->second.uidValidity;
+	}
+	if (validity && validity == Conn().SelectedUidValidity())
+		return true;
+	Log("skipped, UIDVALIDITY of " + DecodeMailboxName(op.mailbox) + " changed or unknown: "
+		+ op.Describe());
+	return false;
+}
+
 void
 Session::ExecOp(const Op& op)
 {
@@ -459,7 +512,8 @@ Session::ExecOp(const Op& op)
 	switch (op.type) {
 		case Op::FLAGS:
 		{
-			EnsureSelected(op.mailbox);
+			if (!SelectForUidOp(op))
+				break;
 			std::string set = SequenceSet(op.uids);
 			std::vector<std::string> add = FlagNames(op.flags & FLAGS_MANAGED);
 			std::vector<std::string> remove = FlagNames(~op.flags & FLAGS_MANAGED);
@@ -476,7 +530,11 @@ Session::ExecOp(const Op& op)
 		}
 		case Op::MOVE:
 		{
-			EnsureSelected(op.mailbox);
+			// e.g. moved away and back before the first move was pushed
+			if (op.mailbox == op.target)
+				break;
+			if (!SelectForUidOp(op))
+				break;
 			LocalMailbox& src = mIndex[op.mailbox];
 			std::vector<uint32_t> uids;
 			for (size_t i = 0; i < op.uids.size(); ++i) {
@@ -500,6 +558,7 @@ Session::ExecOp(const Op& op)
 				} else if (uids.size() == 1 && FindByMessageId(op.target, op.messageId, newUid))
 					validity = c.Select(op.target).uidValidity;
 				if (newUid) {
+					mOps.Redirect(op.mailbox, msg.uidValidity, uids[i], op.target, validity, newUid);
 					mStore.Renumber(msg, op.target, validity, newUid);
 					msg.uidValidity = validity;
 					dst[newUid] = msg;
@@ -513,7 +572,8 @@ Session::ExecOp(const Op& op)
 		}
 		case Op::EXPUNGE:
 		{
-			EnsureSelected(op.mailbox);
+			if (!SelectForUidOp(op))
+				break;
 			std::string set = SequenceSet(op.uids);
 			c.UidStore(set, "+FLAGS.SILENT", std::vector<std::string>(1, "\\Deleted"));
 			c.UidExpunge(set);
@@ -545,8 +605,17 @@ Session::ExecOp(const Op& op)
 			}
 			uint32_t uid = au.valid ? au.uid : 0;
 			uint32_t validity = au.uidValidity;
-			if (!uid && FindByMessageId(op.target, op.messageId, uid))
-				validity = c.Select(op.target).uidValidity;
+			// the message is on the server now: whatever happens next, the
+			// APPEND must not be repeated
+			if (!uid) {
+				try {
+					if (FindByMessageId(op.target, op.messageId, uid))
+						validity = c.Select(op.target).uidValidity;
+				} catch (Error& e) {
+					Log("appended, but its uid is unknown: " + std::string(e.what()));
+					uid = 0;
+				}
+			}
 			if (uid) {
 				mStore.AssignUid(op.localId, op.target, validity, uid);
 				LocalMessage msg;
@@ -584,7 +653,7 @@ Session::ExecOp(const Op& op)
 			info.name = op.target;
 			info.utf8Name = DecodeMailboxName(op.target);
 			c.Subscribe(op.target, true);
-			RenameIndex(op.mailbox, op.target);
+			RenameIndex(op.mailbox, op.target, info.delimiter);
 			mStore.RenameMailbox(op.mailbox, info);
 			mListDirty = true;
 			break;
@@ -612,6 +681,15 @@ Session::RunOps()
 			// the server refused, retrying will not help
 			Log("failed: " + op.Describe() + ": " + e.what());
 			mOps.Done(op.id);
+		} catch (Error& e) {
+			// usually the connection: retried after reconnecting, unless this
+			// very op keeps breaking it (e.g. a message the server cuts off)
+			if (mOps.CountAttempt(op.id) >= kMaxOpAttempts) {
+				Log("giving up after " + std::to_string(kMaxOpAttempts)
+					+ " attempts: " + op.Describe() + ": " + e.what());
+				mOps.Done(op.id);
+			}
+			throw;
 		}
 	}
 	if (mListDirty && !mStop) {

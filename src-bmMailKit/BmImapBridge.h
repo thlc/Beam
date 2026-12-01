@@ -43,21 +43,24 @@ public:
 
 	virtual ~BmImapBridge() {}
 
-	virtual void QueueFlags(
-		const BmString& account, const BmString& mailbox, uint32 uid, uint32 flags) = 0;
-	virtual void QueueMove(const BmString& account, const BmString& fromMailbox, uint32 uid,
-		const BmString& toMailbox, const BmString& messageId) = 0;
+	// uidValidity: of the mailbox when the uid was learned; the op is dropped
+	// if the mailbox was reset meanwhile, so it never hits another message
+	virtual void QueueFlags(const BmString& account, const BmString& mailbox, uint32 uidValidity,
+		uint32 uid, uint32 flags) = 0;
+	virtual void QueueMove(const BmString& account, const BmString& fromMailbox,
+		uint32 uidValidity, uint32 uid, const BmString& toMailbox, const BmString& messageId) = 0;
 	// keepLocal: only the server copy is obsolete (e.g. a re-saved draft)
-	virtual void QueueExpunge(
-		const BmString& account, const BmString& mailbox, uint32 uid, bool keepLocal = false) = 0;
+	virtual void QueueExpunge(const BmString& account, const BmString& mailbox, uint32 uidValidity,
+		uint32 uid, bool keepLocal = false) = 0;
 	// a server copy to expunge once an APPEND has succeeded (a move between
 	// accounts, a re-saved draft): never before, so a failed upload loses nothing
 	struct ExpungeAfter {
-		ExpungeAfter() : uid(0), keepLocal(false) {}
-		ExpungeAfter(const BmString& acc, const BmString& box, uint32 u, bool keep)
-			: account(acc), mailbox(box), uid(u), keepLocal(keep) {}
+		ExpungeAfter() : uidValidity(0), uid(0), keepLocal(false) {}
+		ExpungeAfter(const BmString& acc, const BmString& box, uint32 validity, uint32 u, bool keep)
+			: account(acc), mailbox(box), uidValidity(validity), uid(u), keepLocal(keep) {}
 		BmString account;
 		BmString mailbox;
+		uint32 uidValidity;
 		uint32 uid;
 		bool keepLocal;
 	};

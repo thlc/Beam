@@ -10,6 +10,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <set>
@@ -90,6 +91,7 @@ public:
 	void RequestFullSync();
 	void Stop();
 	bool IsStopping() const { return mStop; }
+	const std::atomic<bool>& StopFlag() const { return mStop; }
 
 	// Blocking main loop, returns after Stop().
 	void Run();
@@ -116,13 +118,14 @@ private:
 	void Log(const std::string& line);
 	void EnsureSelected(const std::string& wireName);
 	void ExecOp(const Op& op);
+	bool SelectForUidOp(const Op& op);
 	void ApplyServerFlags(const std::string& wireName, uint32_t uid, unsigned flags);
 	void RemoveLocal(const std::string& wireName, uint32_t uid);
 	void QuarantineLocal(const std::string& wireName, uint32_t uid);
 	void Download(const std::string& wireName, uint32_t uidValidity,
 		const std::vector<std::pair<uint32_t, uint32_t> >& uidsWithSize);
 	bool FindByMessageId(const std::string& wireName, const std::string& messageId, uint32_t& uid);
-	void RenameIndex(const std::string& oldWire, const std::string& newWire);
+	void RenameIndex(const std::string& oldWire, const std::string& newWire, char delimiter);
 	bool SleepInterruptible(int ms);
 	const MailboxInfo* FindMailbox(const std::string& wireName) const;
 
@@ -136,6 +139,10 @@ private:
 	bool mIndexLoaded;
 	std::vector<MailboxInfo> mMailboxes;
 	std::vector<std::string> mSynced;
+	static const int kMaxOpAttempts = 5;
+	static const int kMaxSyncFailures = 3;
+	std::map<std::string, int> mSyncFailures;  // session thread only
+	std::atomic<bool> mSyncFailuresReset;
 	bool mListDirty;
 
 	std::atomic<bool> mStop;

@@ -68,6 +68,7 @@ private:
 	void Tag(const entry_ref& ref, const std::string& wireName, uint32_t uidValidity, uint32_t uid,
 		bool setAccount);
 	void MoveIntoMailbox(entry_ref& ref, const std::string& wireName);
+	bool IsInAccountTree(const entry_ref& ref) const;
 	BmString FullPath(const BmString& subPath) const;
 
 	BmString mAccount;

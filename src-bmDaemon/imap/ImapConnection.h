@@ -195,6 +195,7 @@ public:
 	bool IsIdling() const { return mIdleTag.size() > 0; }
 
 	const std::string& SelectedMailbox() const { return mSelected; }
+	uint32_t SelectedUidValidity() const { return mSelectedUidValidity; }
 	bool IsEnabled(const std::string& extension) const { return mEnabled.count(ToUpper(extension)) > 0; }
 
 	static FetchItem ParseFetch(const Response& r);
@@ -221,6 +222,7 @@ private:
 	bool mExpectBye;
 	std::set<std::string> mEnabled;
 	std::string mSelected;
+	uint32_t mSelectedUidValidity;
 	std::string mIdleTag;
 };
 

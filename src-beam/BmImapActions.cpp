@@ -103,10 +103,10 @@ BmImapMailMoved(
 		return;
 	bool fromServer = source.IsOnServer();
 	if (fromServer && dest.IsMailbox() && dest.account == source.account) {
-		if (dest.mailbox != source.mailbox) {
-			TheImapBridge->QueueMove(source.account, source.mailbox, source.uid, dest.mailbox,
-				BmReadMessageId(movedRef));
-		}
+		// queued even into its own mailbox: an earlier move of this mail may
+		// still be pending, the op then follows it (OpQueue::Redirect)
+		TheImapBridge->QueueMove(source.account, source.mailbox, source.uidValidity, source.uid,
+			dest.mailbox, BmReadMessageId(movedRef));
 		return;
 	}
 	if (dest.IsMailbox()) {
@@ -114,12 +114,14 @@ BmImapMailMoved(
 		// source server copy goes only once the upload succeeded
 		BmImapBridge::ExpungeAfter then;
 		if (fromServer)
-			then = BmImapBridge::ExpungeAfter(source.account, source.mailbox, source.uid, true);
+			then = BmImapBridge::ExpungeAfter(
+				source.account, source.mailbox, source.uidValidity, source.uid, true);
 		TheImapBridge->QueueAppend(dest.account, dest.mailbox, source.nodeRef, source.flags,
 			BmReadMessageId(movedRef), then);
 	} else if (fromServer) {
 		// left its account for a local folder: the local file is the copy
-		TheImapBridge->QueueExpunge(source.account, source.mailbox, source.uid, true);
+		TheImapBridge->QueueExpunge(
+			source.account, source.mailbox, source.uidValidity, source.uid, true);
 		StripImapIdentity(movedRef);
 	}
 }
@@ -139,7 +141,7 @@ void
 BmImapMailDeleted(const BmImapMailInfo& info)
 {
 	if (TheImapBridge && info.IsOnServer())
-		TheImapBridge->QueueExpunge(info.account, info.mailbox, info.uid);
+		TheImapBridge->QueueExpunge(info.account, info.mailbox, info.uidValidity, info.uid);
 }
 
 // ---------------------------------------------------------------- folders

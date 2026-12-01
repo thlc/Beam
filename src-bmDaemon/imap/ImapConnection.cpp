@@ -169,7 +169,8 @@ Connection::Connection(Transport& transport)
 	  mCapsKnown(false),
 	  mTagCounter(0),
 	  mClosed(false),
-	  mExpectBye(false)
+	  mExpectBye(false),
+	  mSelectedUidValidity(0)
 {
 }
 
@@ -572,6 +573,15 @@ Connection::ParseFetch(const Response& r)
 	return item;
 }
 
+// "* VANISHED [(EARLIER)] <uid set>"
+static std::vector<uint32_t>
+VanishedUids(const Response& r)
+{
+	if (r.args.empty())
+		throw ProtocolError("VANISHED without UIDs");
+	return ParseSequenceSet(r.args.back().Str());
+}
+
 CopyUid
 Connection::ParseCopyUid(const Response& r)
 {
@@ -608,8 +618,7 @@ Connection::Select(
 		else if (r.name == "FLAGS" && !r.args.empty())
 			info.flags = FlagList(r.args[0]);
 		else if (r.name == "VANISHED") {
-			const Value& set = r.args.back();
-			std::vector<uint32_t> uids = ParseSequenceSet(set.Str());
+			std::vector<uint32_t> uids = VanishedUids(r);
 			info.vanished.insert(info.vanished.end(), uids.begin(), uids.end());
 		} else if (r.name == "FETCH")
 			info.changed.push_back(ParseFetch(r));
@@ -632,6 +641,7 @@ Connection::Select(
 	Response done = Execute(cmd, handler);
 	info.readOnly = readOnly || done.CodeName() == "READ-ONLY";
 	mSelected = wireName;
+	mSelectedUidValidity = info.uidValidity;
 	return info;
 }
 
@@ -652,7 +662,7 @@ Connection::UidFetch(const std::string& uidSet, const std::string& items,
 		if (r.name == "FETCH")
 			onItem(ParseFetch(r));
 		else if (r.name == "VANISHED" && vanished) {
-			std::vector<uint32_t> uids = ParseSequenceSet(r.args.back().Str());
+			std::vector<uint32_t> uids = VanishedUids(r);
 			vanished->insert(vanished->end(), uids.begin(), uids.end());
 		} else if (mUnsolicited)
 			mUnsolicited(r);
@@ -725,7 +735,18 @@ Connection::UidExpunge(const std::string& uidSet)
 		foreignSet = SequenceSet(foreign);
 		UidStore(foreignSet, "-FLAGS.SILENT", flag);
 	}
-	Execute(Command("EXPUNGE"));
+	try {
+		Execute(Command("EXPUNGE"));
+	} catch (Error&) {
+		if (!foreign.empty()) {
+			try {
+				UidStore(foreignSet, "+FLAGS.SILENT", flag);
+			} catch (Error&) {
+				// connection gone: nothing more can be done
+			}
+		}
+		throw;
+	}
 	if (!foreign.empty())
 		UidStore(foreignSet, "+FLAGS.SILENT", flag);
 }
@@ -779,17 +800,25 @@ Connection::Create(const std::string& wireName)
 void
 Connection::Delete(const std::string& wireName)
 {
-	if (mSelected == wireName)
+	// without UNSELECT the mailbox stays selected: forget it anyway, so the
+	// next command on a mailbox of that name selects it again
+	bool selected = mSelected == wireName;
+	if (selected)
 		Unselect();
 	Execute(Command("DELETE").RawMailbox(wireName));
+	if (selected)
+		mSelected.clear();
 }
 
 void
 Connection::Rename(const std::string& oldWireName, const std::string& newWireName)
 {
-	if (mSelected == oldWireName)
+	bool selected = mSelected == oldWireName;
+	if (selected)
 		Unselect();
 	Execute(Command("RENAME").RawMailbox(oldWireName).RawMailbox(newWireName));
+	if (selected)
+		mSelected.clear();
 }
 
 void

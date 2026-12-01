@@ -10,6 +10,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <vector>
 #include <string>
 #include <thread>
 
@@ -43,10 +44,12 @@ public:
 	void StopAll();
 
 	// BmImapBridge
-	void QueueFlags(const BmString& account, const BmString& mailbox, uint32 uid, uint32 flags);
-	void QueueMove(const BmString& account, const BmString& fromMailbox, uint32 uid,
-		const BmString& toMailbox, const BmString& messageId);
-	void QueueExpunge(const BmString& account, const BmString& mailbox, uint32 uid, bool keepLocal);
+	void QueueFlags(const BmString& account, const BmString& mailbox, uint32 uidValidity, uint32 uid,
+		uint32 flags);
+	void QueueMove(const BmString& account, const BmString& fromMailbox, uint32 uidValidity,
+		uint32 uid, const BmString& toMailbox, const BmString& messageId);
+	void QueueExpunge(const BmString& account, const BmString& mailbox, uint32 uidValidity,
+		uint32 uid, bool keepLocal);
 	void QueueAppend(const BmString& account, const BmString& mailbox, const node_ref& localMail,
 		uint32 flags, const BmString& messageId, const ExpungeAfter& then);
 	void QueueMailboxOp(const BmString& account, MailboxOp op, const BmString& mailbox,
@@ -64,6 +67,7 @@ private:
 	std::string ConfigSignature(BmImapAccount* account) const;
 	void Start(BmImapAccount* account);
 	void Stop(Context* ctx);
+	void JoinStopped(const std::vector<Context*>& stopping);
 	void MigrateRenamedAccount(const BmString& oldName, BmImapAccount* account);
 	Context* Find(const BmString& account);
 	void Enqueue(const BmString& account, const imap::Op& op);
@@ -72,6 +76,8 @@ private:
 	void AppendDone(Context* ctx, const imap::Op& op);
 	void DeliverFollowUpsLocked();
 
+	// serializes StopAll/AccountsChanged (never taken by session threads)
+	std::mutex mLifecycleLock;
 	std::mutex mLock;  // guards mContexts
 	std::map<std::string, std::unique_ptr<Context> > mContexts;
 	// separate lock: status reports arrive from session threads that

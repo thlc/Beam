@@ -289,6 +289,10 @@ OpQueue::Load()
 			op.thenUid = (uint32_t)strtoul(f[12].c_str(), NULL, 10);
 			op.thenFlags = (unsigned)strtoul(f[13].c_str(), NULL, 10);
 		}
+		if (f.size() >= 16) {
+			op.uidValidity = (uint32_t)strtoul(f[14].c_str(), NULL, 10);
+			op.thenUidValidity = (uint32_t)strtoul(f[15].c_str(), NULL, 10);
+		}
 		mOps.push_back(op);
 		if (op.id >= mNextId)
 			mNextId = op.id + 1;
@@ -310,7 +314,8 @@ OpQueue::SaveLocked()
 				   + std::to_string(op.flags) + "\t" + Esc(op.localId) + "\t" + Esc(op.messageId)
 				   + "\t" + std::to_string(op.attempts) + "\t" + Esc(op.thenAccount) + "\t"
 				   + Esc(op.thenMailbox) + "\t" + std::to_string(op.thenUid) + "\t"
-				   + std::to_string(op.thenFlags) + "\n";
+				   + std::to_string(op.thenFlags) + "\t" + std::to_string(op.uidValidity) + "\t"
+				   + std::to_string(op.thenUidValidity) + "\n";
 	}
 	WriteAtomically(mPath, content);
 }
@@ -357,20 +362,44 @@ OpQueue::Done(uint64_t id)
 	SaveLocked();
 }
 
-void
-OpQueue::Retry(uint64_t id)
+int
+OpQueue::CountAttempt(uint64_t id)
 {
 	std::lock_guard<std::mutex> lock(mLock);
 	for (std::deque<Op>::iterator it = mOps.begin(); it != mOps.end(); ++it) {
 		if (it->id == id) {
-			Op op = *it;
-			op.attempts++;
-			mOps.erase(it);
-			mOps.push_back(op);
-			break;
+			int attempts = ++it->attempts;
+			SaveLocked();
+			return attempts;
 		}
 	}
-	SaveLocked();
+	return 0;
+}
+
+void
+OpQueue::Redirect(const std::string& mailbox, uint32_t uidValidity, uint32_t uid,
+	const std::string& newMailbox, uint32_t newUidValidity, uint32_t newUid)
+{
+	std::lock_guard<std::mutex> lock(mLock);
+	bool changed = false;
+	for (std::deque<Op>::iterator it = mOps.begin(); it != mOps.end(); ++it) {
+		if (it->type != Op::APPEND && it->mailbox == mailbox && it->uids.size() == 1
+			&& it->uids[0] == uid && (!it->uidValidity || it->uidValidity == uidValidity)) {
+			it->mailbox = newMailbox;
+			it->uids[0] = newUid;
+			it->uidValidity = newUidValidity;
+			changed = true;
+		}
+		if (it->type == Op::APPEND && it->thenMailbox == mailbox && it->thenUid == uid
+			&& (!it->thenUidValidity || it->thenUidValidity == uidValidity)) {
+			it->thenMailbox = newMailbox;
+			it->thenUid = newUid;
+			it->thenUidValidity = newUidValidity;
+			changed = true;
+		}
+	}
+	if (changed)
+		SaveLocked();
 }
 
 size_t

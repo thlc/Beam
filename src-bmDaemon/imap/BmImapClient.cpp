@@ -5,6 +5,7 @@
 #include "BmImapClient.h"
 
 #include <NetAddress.h>
+#include <OS.h>
 
 #include <algorithm>
 
@@ -26,7 +27,8 @@ BmImapEndpointTransport::BmImapEndpointTransport(
 	const BmString& server, const BmString& clientCert, const BmString& acceptedCertID)
 	: mEndpoint(TheNetEndpointRoster->CreateEndpoint()),
 	  mTimeoutMs(60 * 1000),
-	  mConnected(false)
+	  mConnected(false),
+	  mAbort(NULL)
 {
 	if (!mEndpoint || mEndpoint->InitCheck() != B_OK)
 		throw imap::NetworkError("unable to create network endpoint");
@@ -35,6 +37,13 @@ BmImapEndpointTransport::BmImapEndpointTransport(
 	info.AddString(BmNetEndpoint::MSG_SERVER_NAME, server.String());
 	info.AddString(BmNetEndpoint::MSG_ACCEPTED_CERT_ID, acceptedCertID.String());
 	mEndpoint->SetAdditionalInfo(&info);
+}
+
+void
+BmImapEndpointTransport::SetAbortFlag(const std::atomic<bool>* flag)
+{
+	mAbort = flag;
+	mEndpoint->SetAbortFlag(flag);
 }
 
 BmImapEndpointTransport::~BmImapEndpointTransport()
@@ -62,8 +71,16 @@ BmImapEndpointTransport::Read(char* buf, size_t maxLen)
 {
 	if (!mConnected)
 		throw imap::NetworkError("not connected");
-	if (!mEndpoint->IsDataPending((bigtime_t)mTimeoutMs * 1000))
-		throw imap::NetworkError("no answer from server (timeout)");
+	bigtime_t deadline = system_time() + (bigtime_t)mTimeoutMs * 1000;
+	for (;;) {
+		if (mAbort && *mAbort)
+			throw imap::NetworkError("aborted");
+		bigtime_t left = deadline - system_time();
+		if (left <= 0)
+			throw imap::NetworkError("no answer from server (timeout)");
+		if (mEndpoint->IsDataPending(std::min(left, (bigtime_t)250 * 1000)))
+			break;
+	}
 	int32 n = mEndpoint->Receive(buf, maxLen);
 	if (n <= 0) {
 		mConnected = false;
@@ -104,6 +121,11 @@ BmImapEndpointTransport::StartTls()
 	if (!TheNetEndpointRoster->SupportsEncryption())
 		throw imap::NetworkError("encryption is not available (no TLS add-on loaded)");
 	if (mEndpoint->StartEncryption(BmImapAccount::ENCR_TLS) != B_OK) {
+		// unusable from now on: nothing may be sent in clear on it
+		mConnected = false;
+		mEndpoint->Close();
+		if (mAbort && *mAbort)
+			throw imap::NetworkError("aborted");
 		if (mEndpoint->IsStopRequested())
 			throw imap::NetworkError("server certificate was rejected");
 		throw imap::NetworkError(
@@ -147,7 +169,8 @@ BmImapEndpointTransport::UserRejectedCertificate() const
 BmImapClient::BmImapClient(BmImapAccount* account, const BmString& logName)
 	: mAccount(account),
 	  mLogName(logName),
-	  mBytesReceived(0)
+	  mBytesReceived(0),
+	  mAbort(NULL)
 {
 }
 
@@ -179,6 +202,7 @@ BmImapClient::Connect(bool forProbe)
 		mAccount->Server(), mAccount->ClientCertificate(), mAccount->AcceptedCertID()));
 	int timeout = ThePrefs ? (int)ThePrefs->GetInt("ReceiveTimeout", 60) : 60;
 	mTransport->SetReadTimeout(std::max(timeout, 10) * 1000);
+	mTransport->SetAbortFlag(mAbort);
 	BM_LOG(BM_LogRecv, BmString("Connecting to ") << mAccount->Server() << ":"
 												   << mAccount->PortNr());
 	mTransport->Connect(mAccount->Server(), mAccount->PortNr());

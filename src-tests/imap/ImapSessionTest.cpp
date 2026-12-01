@@ -123,6 +123,8 @@ public:
 	}
 	bool ReadMessage(const std::string& id, std::string& data)
 	{
+		if (id == "breaks-connection")
+			throw ProtocolError("simulated");
 		if (!mMessages.count(id))
 			return false;
 		data = mMessages[id].data;
@@ -393,6 +395,17 @@ RunScenario(bool qresync)
 		}
 		s.SyncMailbox(a);
 		CHECK(store.Count(a) == 1);
+		// sibling whose wire name starts with a's: not part of the rename
+		std::string sibling = EncodeMailboxName("Session éxtra");
+		CHECK(sibling.compare(0, a.size(), a) == 0);
+		{
+			Other o;
+			o.c.Create(sibling);
+			o.c.Subscribe(sibling, true);
+			o.Append(sibling, "sibling");
+		}
+		s.FullSync();
+		CHECK(store.Count(sibling) == 1);
 		Op ren;
 		ren.type = Op::RENAME;
 		ren.mailbox = a;
@@ -404,6 +417,7 @@ RunScenario(bool qresync)
 		int adds = store.mAdds;
 		s.FullSync();
 		CHECK(store.mAdds == adds);
+		CHECK(store.Count(sibling) == 1);
 		Op del;
 		del.type = Op::DELETE_MAILBOX;
 		del.mailbox = b;
@@ -411,6 +425,62 @@ RunScenario(bool qresync)
 		s.RunOps();
 		CHECK(store.mMailboxes.count(b) == 0);
 		CHECK(store.Count(b) == 0);
+	}
+
+	// moved twice before the first move reached the server: the second op
+	// follows the first (INBOX -> Archive -> Trash, INBOX -> Archive -> INBOX)
+	{
+		const char* finals[] = {"Trash", "INBOX"};
+		for (int round = 0; round < 2; ++round) {
+			std::string subject = std::string("twice ") + finals[round];
+			{
+				Other o;
+				o.Append("INBOX", subject);
+			}
+			s.SyncMailbox("INBOX");
+			uint32_t uid, validity;
+			{
+				Other o;
+				uid = o.UidOf("INBOX", subject);
+				validity = o.c.Select("INBOX").uidValidity;
+			}
+			Op first;
+			first.type = Op::MOVE;
+			first.mailbox = "INBOX";
+			first.uidValidity = validity;
+			first.uids.push_back(uid);
+			first.target = "Archive";
+			ops.Enqueue(first);
+			Op second = first;
+			second.target = finals[round];
+			ops.Enqueue(second);
+			s.RunOps();
+			Other o;
+			CHECK(o.UidOf(finals[round], subject) != 0);
+			CHECK(o.UidOf("Archive", subject) == 0);
+			const FakeMessage* m = store.BySubject(subject);
+			CHECK(m != NULL && m->mailbox == finals[round] && m->uid == o.UidOf(finals[round], subject));
+		}
+	}
+
+	// an op that keeps failing with something else than NO/BAD is retried,
+	// then dropped, so it cannot block the queue forever
+	{
+		Op poison;
+		poison.type = Op::APPEND;
+		poison.target = "INBOX";
+		poison.localId = "breaks-connection";
+		ops.Enqueue(poison);
+		int thrown = 0;
+		for (int i = 0; i < 10 && !ops.Empty(); ++i) {
+			try {
+				s.RunOps();
+			} catch (Error&) {
+				++thrown;
+			}
+		}
+		CHECK(thrown == 5);
+		CHECK(ops.Empty());
 	}
 
 	// unsubscribed mailbox: mirror dropped; failing op does not block queue
@@ -464,6 +534,18 @@ RunScenario(bool qresync)
 			o.c.Create(box);
 			o.c.Subscribe(box, true);
 			o.Append(box, "v2");
+		}
+		// queued before the reset: uid 1 now names "v2", which must survive
+		Op stale;
+		stale.type = Op::EXPUNGE;
+		stale.mailbox = box;
+		stale.uidValidity = oldValidity;
+		stale.uids.push_back(1);
+		ops.Enqueue(stale);
+		s.RunOps();
+		{
+			Other o;
+			CHECK(o.Count(box) == 1);
 		}
 		s.SyncMailbox(box);
 		CHECK(state.Get(box).uidValidity != oldValidity);

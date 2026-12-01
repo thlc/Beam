@@ -17,6 +17,11 @@
 #include <Path.h>
 #ifdef BEAM_FOR_BONE
 #include <netinet/in.h>
+#include <errno.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+
+#include <OS.h>
 #endif
 #include <NetEndpoint.h>
 
@@ -226,6 +231,8 @@ BmOpenSslNetEndpoint::ContextManager::_CleanupSslLocks(void)
 
 BmOpenSslNetEndpoint::ContextManager BmOpenSslNetEndpoint::nContextManager;
 
+static const bigtime_t kHandshakeTimeout = 60 * 1000 * 1000;
+
 /*------------------------------------------------------------------------------*\
 	BmOpenSslNetEndpoint()
 		-	constructor
@@ -354,12 +361,32 @@ BmOpenSslNetEndpoint::StartEncryption(const char* encType)
 	if (serverName.Length())
 		SSL_set_tlsext_host_name(mSSL, serverName.String());
 
-	// connect
+	// handshake in slices: a server that accepts the connection but never
+	// answers must neither block forever nor delay an abort
 	_ClearErrorState();
-	if ((result = SSL_connect(mSSL)) != 1) {
-		mError = SSL_get_error(mSSL, result);
+	struct timeval slice = {0, 250 * 1000};
+	setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, &slice, sizeof(slice));
+	bigtime_t deadline = system_time() + kHandshakeTimeout;
+	while ((result = SSL_connect(mSSL)) != 1) {
+		int error = SSL_get_error(mSSL, result);
+		if ((error == SSL_ERROR_WANT_READ || error == SSL_ERROR_WANT_WRITE
+				|| (error == SSL_ERROR_SYSCALL && (errno == EAGAIN || errno == EWOULDBLOCK)))
+			&& !IsAborted() && system_time() < deadline) {
+			ERR_clear_error();
+			continue;
+		}
+		mError = error;
+		struct timeval none = {0, 0};
+		setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, &none, sizeof(none));
+		// no half-open session: a later SSL_write would resume the handshake
+		// with a blocking read
+		nContextManager.RemoveUserdataForCurrentThread();
+		SSL_free(mSSL);
+		mSSL = NULL;
 		return B_ERROR;
 	}
+	struct timeval none = {0, 0};
+	setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, &none, sizeof(none));
 
 	if ((result = _PostHandshakeCheck()) != X509_V_OK) {
 		mError = result;
@@ -381,11 +408,11 @@ BmOpenSslNetEndpoint::StopEncryption()
 
 	nContextManager.RemoveUserdataForCurrentThread();
 
-	// shutdown connection
-	if (mError == 0) {
-		if (SSL_shutdown(mSSL) == 0)
-			SSL_shutdown(mSSL);	 // as per documentation (bidirectional shutdown)
-	} else
+	// send close_notify without waiting for the peer's: a dead or stalled
+	// server would block the closing thread forever
+	if (mError == 0)
+		SSL_shutdown(mSSL);
+	else
 		SSL_clear(mSSL);
 
 	SSL_free(mSSL);

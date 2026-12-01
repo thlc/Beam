@@ -44,20 +44,40 @@ BmImapSessionManager (src-bmDaemon/imap) ── one thread per account
   full `UID FETCH 1:* (UID FLAGS RFC822.SIZE)` diff.
   - New messages are fetched in batches with `BODY.PEEK[]`.
   - `\Deleted` messages are treated as gone.
-  - A UIDVALIDITY change wipes the mailbox mirror and refetches it.
+  - A UIDVALIDITY change moves the old copies to the local folder
+    `IMAP quarantine/<mirror path> (<old uidvalidity>)` (IMAP attributes
+    stripped) and refetches the mailbox. The new UIDVALIDITY is saved
+    right away, so an interrupted refetch does not quarantine fresh copies.
   - A pending local FLAGS op wins over server flags until it is pushed.
+  - A mailbox whose sync keeps breaking the connection (3 times) is skipped
+    until the next Check.
 - **Ops** (FLAGS, MOVE, EXPUNGE[keep-local], APPEND, CREATE, DELETE,
   RENAME, (UN)SUBSCRIBE) are persisted on every enqueue and replayed in
   FIFO order before each sync.
   - Failures with NO/BAD drop the op, which is logged. The next sync
     repairs local state.
-  - Network failures keep the op.
+  - Other failures keep the op (FIFO order kept) and count an attempt; it
+    is dropped after 5 attempts.
+  - FLAGS/MOVE/EXPUNGE ops carry the UIDVALIDITY of their uids and are
+    skipped if the mailbox was reset meanwhile.
+  - After a MOVE, queued ops naming the old (mailbox, uid) are rewritten to
+    the new one (`OpQueue::Redirect`), so a mail moved twice offline ends
+    where the user put it last. Every local move in an account queues a
+    MOVE, even into the mailbox the mail's identity names.
+  - APPEND may carry a follow-up EXPUNGE (`then*`: cross-account move,
+    re-saved draft), queued only once the APPEND succeeded. Once uploaded,
+    an APPEND is never repeated, even if the uid lookup fails.
+  - Without UIDPLUS, `UidExpunge` unflags other clients' `\Deleted`
+    messages around the plain EXPUNGE, and restores them on failure.
 - **Run loop**: connect → ops → full sync (at start, on Check, on list
   change, every `CheckInterval` minutes or 15 min) → IDLE on INBOX.
   - IDLE is re-issued every 25 min.
   - `Wake()` from the GUI interrupts IDLE within 250 ms.
   - Without IDLE, INBOX is polled every 60 s.
   - Reconnects back off from 5 s up to 300 s.
+  - `Stop()` aborts network reads and the TLS handshake within 250 ms
+    (abort flag down to the transport and `BmNetEndpoint`). Session threads
+    are joined outside the manager lock.
   - An `AuthError` waits for the user (Wake after the prefs are saved).
 - **Flags ↔ status**: `BmImapFlagsForStatus` / `BmStatusForImapFlags` in
   `BmImapBridge.cpp`.
@@ -105,6 +125,10 @@ traffic is logged at Recv log level 2, with credentials hidden.
 - End to end: build on beix, drive the GUI through VNC (see `../CLAUDE.md`).
 
 ## Known limitations / not done
+
+- Not tested against real providers (Gmail, Fastmail, Microsoft 365,
+  Cyrus, servers without UIDPLUS/MOVE/CONDSTORE). Only Dovecot.
+- No read-only account mode.
 
 - No OAuth2 (XOAUTH2/OAUTHBEARER), so Gmail and Microsoft 365 need app
   passwords.
