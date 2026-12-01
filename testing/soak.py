@@ -106,7 +106,7 @@ done
 '''
 
 
-def cmd_compare(user, account, ssh):
+def server_snapshot(user):
     c = imapctl.connect(user)
     server = {}
     try:
@@ -131,7 +131,13 @@ def cmd_compare(user, account, ssh):
                 server[(wire, uid)] = (seen, "\\Flagged" in flags)
     finally:
         c.logout()
+    return server
 
+
+def cmd_compare(user, account, ssh):
+    # the local dump takes minutes: only differences present in server
+    # snapshots taken before and after it count (concurrent mutations)
+    before = server_snapshot(user)
     quoted = account.replace("'", "'\\''")
     out = subprocess.run(ssh + [f"ACCOUNT='{quoted}'; {LOCAL_DUMP}"], capture_output=True,
                          text=True, check=True).stdout
@@ -148,12 +154,15 @@ def cmd_compare(user, account, ssh):
         if key in local:
             dups.append(path)
         local[key] = (status != "New", flagged == "1")
+    after = server_snapshot(user)
+    server = {k: v for k, v in before.items() if after.get(k) == v}
+    unstable = (set(before) | set(after)) - set(server)
 
     problems = 0
     for key in sorted(set(server) - set(local)):
         print(f"missing locally: {imapctl.utf7_decode(key[0])} uid {key[1]}")
         problems += 1
-    for key in sorted(set(local) - set(server)):
+    for key in sorted(set(local) - set(server) - unstable):
         print(f"stale locally:   {imapctl.utf7_decode(key[0])} uid {key[1]}")
         problems += 1
     for key in sorted(set(local) & set(server)):
@@ -164,7 +173,8 @@ def cmd_compare(user, account, ssh):
     for path in dups:
         print(f"duplicate:       {path}")
         problems += 1
-    print(f"server {len(server)}, local {len(local)} (+{len(untagged)} local-only), "
+    print(f"server {len(server)} (+{len(unstable)} changing), local {len(local)} "
+          f"(+{len(untagged)} local-only), "
           f"{problems} difference(s)")
     return 1 if problems else 0
 
