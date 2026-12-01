@@ -421,6 +421,41 @@ BmImapLocalStore::RemoveMessage(const imap::LocalMessage& msg)
 	mRefs.erase(msg.localId);
 }
 
+/*
+ * Moves a message the server no longer vouches for out of the account tree,
+ * into "IMAP quarantine/<mirror sub-path> (<uidvalidity>)", as a plain local
+ * mail: without its IMAP identity no server operation can follow it.
+ */
+void
+BmImapLocalStore::QuarantineMessage(const std::string& wireName, const imap::LocalMessage& msg)
+{
+	entry_ref ref;
+	if (!FindRef(msg.localId, ref))
+		return;
+	BmString subPath;
+	if (!MailboxPath(wireName, subPath))
+		subPath = mRoot + "/" + SanitizeComponent(imap::DecodeMailboxName(wireName));
+	BmString target = BmString(BM_IMAP_QUARANTINE_FOLDER "/") << subPath << " ("
+					  << (uint32)msg.uidValidity << ")";
+	if (!EnsureFolder(target)) {
+		BM_LOGERR(BmString("Keeping ") << ref.name << " in place: no quarantine folder");
+		return;
+	}
+	BNode node(&ref);
+	node.RemoveAttr(BM_MAIL_ATTR_IMAP_FOLDER);
+	node.RemoveAttr(BM_MAIL_ATTR_IMAP_UID);
+	BDirectory dir(FullPath(target).String());
+	BmString name = ref.name;
+	for (int i = 1; dir.Contains(name.String()); ++i)
+		name = BmString(ref.name) << "_" << i;
+	Touch(ref);
+	BEntry entry(&ref);
+	if (entry.MoveTo(&dir, name.String()) != B_OK)
+		BM_LOGERR(BmString("Could not quarantine ") << ref.name);
+	mRefs.erase(msg.localId);
+	BM_LOG(BM_LogRecv, BmString("Quarantined ") << ref.name << " into " << target);
+}
+
 void
 BmImapLocalStore::Tag(const entry_ref& ref, const std::string& wireName, uint32_t uidValidity,
 	uint32_t uid, bool setAccount)

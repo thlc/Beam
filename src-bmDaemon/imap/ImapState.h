@@ -66,7 +66,7 @@ struct Op {
 	// EXPUNGE only: the local copy is still wanted (e.g. a re-saved draft)
 	static const unsigned EXPUNGE_KEEP_LOCAL = 1;
 
-	Op() : id(0), type(FLAGS), flags(0), attempts(0) {}
+	Op() : id(0), type(FLAGS), flags(0), attempts(0), thenUid(0), thenFlags(0) {}
 
 	std::string Describe() const;
 
@@ -79,6 +79,14 @@ struct Op {
 	std::string localId;
 	std::string messageId;
 	int attempts;
+
+	// APPEND only: once the copy is safely on the server, expunge its source
+	// (thenMailbox, thenUid) in account thenAccount, with thenFlags as for an
+	// EXPUNGE. Empty thenAccount: nothing to do.
+	std::string thenAccount;
+	std::string thenMailbox;
+	uint32_t thenUid;
+	unsigned thenFlags;
 };
 
 /*

@@ -68,6 +68,13 @@ public:
 		unsigned flags, const std::string& rfc822, const std::string& internalDate) = 0;
 	virtual void SetFlags(const LocalMessage& msg, unsigned flags) = 0;
 	virtual void RemoveMessage(const LocalMessage& msg) = 0;
+	// the server no longer vouches for this copy (UIDVALIDITY changed): keep
+	// it out of the mirror rather than deleting what may be the last copy
+	virtual void QuarantineMessage(const std::string& wireName, const LocalMessage& msg)
+	{
+		(void)wireName;
+		RemoveMessage(msg);
+	}
 	// message now lives at (wireName, uid) on the server: retag local copy
 	virtual void Renumber(const LocalMessage& msg, const std::string& wireName,
 		uint32_t uidValidity, uint32_t uid) = 0;

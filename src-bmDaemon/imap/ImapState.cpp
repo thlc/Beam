@@ -283,6 +283,12 @@ OpQueue::Load()
 		op.localId = f[7];
 		op.messageId = f[8];
 		op.attempts = atoi(f[9].c_str());
+		if (f.size() >= 14) {
+			op.thenAccount = f[10];
+			op.thenMailbox = f[11];
+			op.thenUid = (uint32_t)strtoul(f[12].c_str(), NULL, 10);
+			op.thenFlags = (unsigned)strtoul(f[13].c_str(), NULL, 10);
+		}
 		mOps.push_back(op);
 		if (op.id >= mNextId)
 			mNextId = op.id + 1;
@@ -300,11 +306,11 @@ OpQueue::SaveLocked()
 		const Op& op = mOps[i];
 		char head[64];
 		snprintf(head, sizeof(head), "O\t%llu\t%d\t", (unsigned long long)op.id, (int)op.type);
-		char tail[32];
-		snprintf(tail, sizeof(tail), "\t%d\n", op.attempts);
 		content += head + Esc(op.mailbox) + "\t" + Esc(op.target) + "\t" + UidList(op.uids) + "\t"
 				   + std::to_string(op.flags) + "\t" + Esc(op.localId) + "\t" + Esc(op.messageId)
-				   + tail;
+				   + "\t" + std::to_string(op.attempts) + "\t" + Esc(op.thenAccount) + "\t"
+				   + Esc(op.thenMailbox) + "\t" + std::to_string(op.thenUid) + "\t"
+				   + std::to_string(op.thenFlags) + "\n";
 	}
 	WriteAtomically(mPath, content);
 }

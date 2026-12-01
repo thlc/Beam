@@ -67,6 +67,8 @@ bool BmImapCheckRenameFolder(
 void BmImapFolderRenamed(const BmImapFolderInfo& folder, const BmString& newName);
 bool BmImapCheckDeleteFolder(const BmImapFolderInfo& folder, BmString& complaint);
 void BmImapFolderDeleted(const BmImapFolderInfo& folder);
+// number of server sub-mailboxes a delete of this folder takes along
+int32 BmImapCountSubMailboxes(const BmImapFolderInfo& folder);
 
 // The mail is about to be deleted for good (from an IMAP Trash, or an
 // account without one): remove it from the server too.

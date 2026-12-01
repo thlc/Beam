@@ -101,6 +101,12 @@ public:
 	}
 	void SetFlags(const LocalMessage& msg, unsigned flags) { mMessages[msg.localId].flags = flags & FLAGS_MANAGED; }
 	void RemoveMessage(const LocalMessage& msg) { mMessages.erase(msg.localId); }
+	void QuarantineMessage(const std::string&, const LocalMessage& msg)
+	{
+		mQuarantined.push_back(mMessages[msg.localId]);
+		mMessages.erase(msg.localId);
+	}
+	std::vector<FakeMessage> mQuarantined;
 	void Renumber(const LocalMessage& msg, const std::string& wire, uint32_t validity, uint32_t uid)
 	{
 		FakeMessage& m = mMessages[msg.localId];
@@ -342,9 +348,18 @@ RunScenario(bool qresync)
 		op.target = "Drafts";
 		op.localId = id;
 		op.flags = FLAG_DRAFT | FLAG_SEEN;
+		op.thenAccount = "source";
+		op.thenUid = 9;
+		std::vector<Op> appended;
+		s.SetAppendedHandler([&](const Op& done) { appended.push_back(done); });
+		Op gone = op;
+		gone.localId = "no-such-message";
+		ops.Enqueue(gone);
 		ops.Enqueue(op);
 		s.RunOps();
+		s.SetAppendedHandler(nullptr);
 		CHECK(store.mMessages[id].uid != 0);
+		CHECK(appended.size() == 1 && appended[0].localId == id && appended[0].thenUid == 9);
 		int adds = store.mAdds;
 		s.SyncMailbox("Drafts");
 		CHECK(store.mAdds == adds);
@@ -454,6 +469,7 @@ RunScenario(bool qresync)
 		CHECK(state.Get(box).uidValidity != oldValidity);
 		CHECK(store.Count(box) == 1);
 		CHECK(store.BySubject("v2") != NULL && store.BySubject("v1") == NULL);
+		CHECK(store.mQuarantined.size() == 1 && store.mQuarantined[0].uidValidity == oldValidity);
 	}
 
 	// IDLE notices a new message
@@ -496,12 +512,18 @@ RunScenario(bool qresync)
 		op.uids.push_back(3);
 		op.uids.push_back(4);
 		op.messageId = "<x@y>";
+		op.thenAccount = "other\taccount";
+		op.thenMailbox = "INBOX";
+		op.thenUid = 77;
+		op.thenFlags = Op::EXPUNGE_KEEP_LOCAL;
 		ops.Enqueue(op);
 		OpQueue q2(dir + "/ops");
 		CHECK(q2.Load());
 		Op back;
 		CHECK(q2.Front(back) && back.target == "Tab\there" && back.uids.size() == 2
 			  && back.messageId == "<x@y>");
+		CHECK(back.thenAccount == "other\taccount" && back.thenMailbox == "INBOX"
+			  && back.thenUid == 77 && back.thenFlags == Op::EXPUNGE_KEEP_LOCAL);
 		ops.Done(back.id);
 	}
 

@@ -701,10 +701,33 @@ Connection::UidMove(const std::string& uidSet, const std::string& destWireName)
 void
 Connection::UidExpunge(const std::string& uidSet)
 {
-	if (HasCapability("UIDPLUS"))
+	if (HasCapability("UIDPLUS")) {
 		Execute(Command("UID").Atom("EXPUNGE").Atom(uidSet));
-	else
-		Execute(Command("EXPUNGE"));
+		return;
+	}
+
+	// A plain EXPUNGE removes every \Deleted message of the mailbox, including
+	// ones another client marked: shield those while expunging ours.
+	std::vector<uint32_t> ours = ParseSequenceSet(uidSet);
+	std::sort(ours.begin(), ours.end());
+	std::vector<uint32_t> deleted = UidSearch("DELETED");
+	std::vector<uint32_t> foreign;
+	for (size_t i = 0; i < deleted.size(); ++i) {
+		if (!std::binary_search(ours.begin(), ours.end(), deleted[i]))
+			foreign.push_back(deleted[i]);
+	}
+	if (foreign.size() == deleted.size())
+		return;
+
+	const std::vector<std::string> flag(1, "\\Deleted");
+	std::string foreignSet;
+	if (!foreign.empty()) {
+		foreignSet = SequenceSet(foreign);
+		UidStore(foreignSet, "-FLAGS.SILENT", flag);
+	}
+	Execute(Command("EXPUNGE"));
+	if (!foreign.empty())
+		UidStore(foreignSet, "+FLAGS.SILENT", flag);
 }
 
 std::vector<uint32_t>

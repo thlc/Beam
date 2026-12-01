@@ -1311,19 +1311,25 @@ BmMailEditWin::SaveMail(bool saveForSend)
 		}
 
 		if (mail->Store()) {
+			bool appendDraft = !saveForSend && imapDrafts.Length()
+							   && mail->Status() == BM_MAIL_STATUS_DRAFT && TheImapBridge
+							   && mail->MailRef();
+			BmImapBridge::ExpungeAfter replaced;
 			if (previous.IsOnServer() && TheImapBridge) {
 				if (saveForSend)
 					// dropped from the server once the mail is really sent
 					mImapDraft = previous;
+				else if (appendDraft)
+					replaced = BmImapBridge::ExpungeAfter(
+						previous.account, previous.mailbox, previous.uid, true);
 				else
 					TheImapBridge->QueueExpunge(
 						previous.account, previous.mailbox, previous.uid, true);
 			}
-			if (!saveForSend && imapDrafts.Length() && mail->Status() == BM_MAIL_STATUS_DRAFT
-				&& TheImapBridge && mail->MailRef()) {
+			if (appendDraft) {
 				TheImapBridge->QueueAppend(imapAccount, draftsMailbox,
 					mail->MailRef()->NodeRef(), BM_IMAP_FLAG_DRAFT | BM_IMAP_FLAG_SEEN,
-					mail->GetFieldVal(BM_FIELD_MESSAGE_ID));
+					mail->GetFieldVal(BM_FIELD_MESSAGE_ID), replaced);
 			}
 			mHasNeverBeenSaved = false;
 			mModified = false;

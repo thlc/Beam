@@ -82,6 +82,8 @@ public:
 
 	void SetStatusHandler(const std::function<void(const Status&)>& h) { mStatusHandler = h; }
 	void SetLogger(const std::function<void(const std::string&)>& l) { mLogger = l; }
+	// called on the session thread once an APPEND op has succeeded
+	void SetAppendedHandler(const std::function<void(const Op&)>& h) { mAppendedHandler = h; }
 
 	// thread-safe triggers
 	void Wake();
@@ -116,6 +118,7 @@ private:
 	void ExecOp(const Op& op);
 	void ApplyServerFlags(const std::string& wireName, uint32_t uid, unsigned flags);
 	void RemoveLocal(const std::string& wireName, uint32_t uid);
+	void QuarantineLocal(const std::string& wireName, uint32_t uid);
 	void Download(const std::string& wireName, uint32_t uidValidity,
 		const std::vector<std::pair<uint32_t, uint32_t> >& uidsWithSize);
 	bool FindByMessageId(const std::string& wireName, const std::string& messageId, uint32_t& uid);
@@ -144,6 +147,7 @@ private:
 
 	std::function<void(const Status&)> mStatusHandler;
 	std::function<void(const std::string&)> mLogger;
+	std::function<void(const Op&)> mAppendedHandler;
 };
 
 }  // namespace imap

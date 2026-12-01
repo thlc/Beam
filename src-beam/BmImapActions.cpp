@@ -110,15 +110,17 @@ BmImapMailMoved(
 		return;
 	}
 	if (dest.IsMailbox()) {
-		// into another account or from a local folder: upload a copy
+		// into another account or from a local folder: upload a copy, the
+		// source server copy goes only once the upload succeeded
+		BmImapBridge::ExpungeAfter then;
+		if (fromServer)
+			then = BmImapBridge::ExpungeAfter(source.account, source.mailbox, source.uid, true);
 		TheImapBridge->QueueAppend(dest.account, dest.mailbox, source.nodeRef, source.flags,
-			BmReadMessageId(movedRef));
-	}
-	if (fromServer) {
-		// left its account: remove the server copy
-		TheImapBridge->QueueExpunge(source.account, source.mailbox, source.uid);
-		if (!dest.IsMailbox())
-			StripImapIdentity(movedRef);
+			BmReadMessageId(movedRef), then);
+	} else if (fromServer) {
+		// left its account for a local folder: the local file is the copy
+		TheImapBridge->QueueExpunge(source.account, source.mailbox, source.uid, true);
+		StripImapIdentity(movedRef);
 	}
 }
 
@@ -250,12 +252,9 @@ BmImapCheckDeleteFolder(const BmImapFolderInfo& folder, BmString& complaint)
 	return true;
 }
 
-void
-BmImapFolderDeleted(const BmImapFolderInfo& folder)
+static std::vector<BmString>
+SubMailboxes(const BmImapFolderInfo& folder)
 {
-	if (!TheImapBridge || !folder.IsMailbox())
-		return;
-	// sub-mailboxes first, deepest first: servers keep them otherwise
 	char delimiter = DelimiterFor(folder.account, folder.mailbox);
 	BmString prefix = folder.mailbox + BmString(&delimiter, 1);
 	std::vector<BmString> children;
@@ -264,6 +263,24 @@ BmImapFolderDeleted(const BmImapFolderInfo& folder)
 		if (boxes[i].wireName.Compare(prefix, prefix.Length()) == 0)
 			children.push_back(boxes[i].wireName);
 	}
+	return children;
+}
+
+int32
+BmImapCountSubMailboxes(const BmImapFolderInfo& folder)
+{
+	if (!TheImapBridge || !folder.IsMailbox())
+		return 0;
+	return (int32)SubMailboxes(folder).size();
+}
+
+void
+BmImapFolderDeleted(const BmImapFolderInfo& folder)
+{
+	if (!TheImapBridge || !folder.IsMailbox())
+		return;
+	// sub-mailboxes first, deepest first: servers keep them otherwise
+	std::vector<BmString> children = SubMailboxes(folder);
 	std::sort(children.begin(), children.end(),
 		[](const BmString& a, const BmString& b) { return a.Length() > b.Length(); });
 	for (size_t i = 0; i < children.size(); ++i)

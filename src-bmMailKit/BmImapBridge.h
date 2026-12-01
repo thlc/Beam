@@ -50,8 +50,20 @@ public:
 	// keepLocal: only the server copy is obsolete (e.g. a re-saved draft)
 	virtual void QueueExpunge(
 		const BmString& account, const BmString& mailbox, uint32 uid, bool keepLocal = false) = 0;
+	// a server copy to expunge once an APPEND has succeeded (a move between
+	// accounts, a re-saved draft): never before, so a failed upload loses nothing
+	struct ExpungeAfter {
+		ExpungeAfter() : uid(0), keepLocal(false) {}
+		ExpungeAfter(const BmString& acc, const BmString& box, uint32 u, bool keep)
+			: account(acc), mailbox(box), uid(u), keepLocal(keep) {}
+		BmString account;
+		BmString mailbox;
+		uint32 uid;
+		bool keepLocal;
+	};
 	virtual void QueueAppend(const BmString& account, const BmString& mailbox,
-		const node_ref& localMail, uint32 flags, const BmString& messageId) = 0;
+		const node_ref& localMail, uint32 flags, const BmString& messageId,
+		const ExpungeAfter& then = ExpungeAfter()) = 0;
 	virtual void QueueMailboxOp(const BmString& account, MailboxOp op, const BmString& mailbox,
 		const BmString& target = BmString()) = 0;
 
@@ -94,5 +106,9 @@ IMPEXPBMMAILKIT void BmImapFileSentMail(BmMail* mail);
 // directory attributes marking a local folder as an IMAP mailbox mirror
 extern IMPEXPBMMAILKIT const char* BM_FOLDER_ATTR_IMAP_ACCOUNT;
 extern IMPEXPBMMAILKIT const char* BM_FOLDER_ATTR_IMAP_MAILBOX;
+
+// local folder (under the mailbox root) receiving mirror copies the server
+// no longer vouches for, e.g. after a UIDVALIDITY change
+#define BM_IMAP_QUARANTINE_FOLDER "IMAP quarantine"
 
 #endif

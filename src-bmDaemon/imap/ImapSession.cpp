@@ -229,6 +229,19 @@ Session::RemoveLocal(const std::string& wireName, uint32_t uid)
 }
 
 void
+Session::QuarantineLocal(const std::string& wireName, uint32_t uid)
+{
+	LocalIndex::iterator box = mIndex.find(wireName);
+	if (box == mIndex.end())
+		return;
+	LocalMailbox::iterator it = box->second.find(uid);
+	if (it == box->second.end())
+		return;
+	mStore.QuarantineMessage(wireName, it->second);
+	box->second.erase(it);
+}
+
+void
 Session::ApplyServerFlags(const std::string& wireName, uint32_t uid, unsigned flags)
 {
 	LocalIndex::iterator box = mIndex.find(wireName);
@@ -304,7 +317,7 @@ Session::SyncMailbox(const std::string& wireName)
 		for (LocalMailbox::const_iterator it = local.begin(); it != local.end(); ++it)
 			uids.push_back(it->first);
 		for (size_t i = 0; i < uids.size(); ++i)
-			RemoveLocal(wireName, uids[i]);
+			QuarantineLocal(wireName, uids[i]);
 		qresync = false;
 	}
 	// messages tagged with another uidvalidity (e.g. restored from backup)
@@ -315,7 +328,7 @@ Session::SyncMailbox(const std::string& wireName)
 				stale.push_back(it->first);
 		}
 		for (size_t i = 0; i < stale.size(); ++i)
-			RemoveLocal(wireName, stale[i]);
+			QuarantineLocal(wireName, stale[i]);
 	}
 
 	std::vector<std::pair<uint32_t, uint32_t> > toFetch;
@@ -542,6 +555,8 @@ Session::ExecOp(const Op& op)
 				msg.localId = op.localId;
 				mIndex[op.target][uid] = msg;
 			}
+			if (mAppendedHandler)
+				mAppendedHandler(op);
 			break;
 		}
 		case Op::CREATE:

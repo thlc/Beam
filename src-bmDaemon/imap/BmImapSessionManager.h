@@ -48,7 +48,7 @@ public:
 		const BmString& toMailbox, const BmString& messageId);
 	void QueueExpunge(const BmString& account, const BmString& mailbox, uint32 uid, bool keepLocal);
 	void QueueAppend(const BmString& account, const BmString& mailbox, const node_ref& localMail,
-		uint32 flags, const BmString& messageId);
+		uint32 flags, const BmString& messageId, const ExpungeAfter& then);
 	void QueueMailboxOp(const BmString& account, MailboxOp op, const BmString& mailbox,
 		const BmString& target);
 	void SyncNow(const BmString& account);
@@ -69,12 +69,17 @@ private:
 	void Enqueue(const BmString& account, const imap::Op& op);
 	std::unique_ptr<imap::Link> Connect(Context* ctx);
 	void ReportStatus(Context* ctx, const imap::Session::Status& status);
+	void AppendDone(Context* ctx, const imap::Op& op);
+	void DeliverFollowUpsLocked();
 
 	std::mutex mLock;  // guards mContexts
 	std::map<std::string, std::unique_ptr<Context> > mContexts;
 	// separate lock: status reports arrive from session threads that
 	// AccountsChanged() may be joining while holding mLock
 	std::mutex mTargetLock;
+	// EXPUNGE ops produced by session threads (AppendDone), waiting for mLock
+	std::mutex mFollowUpLock;
+	std::vector<std::pair<std::string, imap::Op> > mFollowUps;
 	BMessenger mStatusTarget;
 	BmString mStateDir;
 };

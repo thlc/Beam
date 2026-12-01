@@ -209,6 +209,7 @@ BmImapSessionManager::Start(BmImapAccount* acc)
 	ctx->session->SetLogger([raw](const std::string& line) {
 		BmLogHandler::Log(raw->logName, BmString(line.c_str()));
 	});
+	ctx->session->SetAppendedHandler([this, raw](const imap::Op& op) { AppendDone(raw, op); });
 	ctx->session->SetStatusHandler(
 		[this, raw](const imap::Session::Status& status) { ReportStatus(raw, status); });
 	BmLogHandler::Log(ctx->logName, BmString("Starting IMAP session for ") << acc->Name());
@@ -295,6 +296,7 @@ BmImapSessionManager::StopAll()
 	for (std::map<std::string, std::unique_ptr<Context> >::iterator it = mContexts.begin();
 		 it != mContexts.end(); ++it)
 		Stop(it->second.get());
+	DeliverFollowUpsLocked();
 	mContexts.clear();
 }
 
@@ -340,6 +342,7 @@ BmImapSessionManager::AccountsChanged()
 		if (!mContexts.count(w->first) && w->second->Server().Length())
 			Start(w->second.Get());
 	}
+	DeliverFollowUpsLocked();
 }
 
 void
@@ -392,7 +395,7 @@ BmImapSessionManager::QueueExpunge(
 
 void
 BmImapSessionManager::QueueAppend(const BmString& account, const BmString& mailbox,
-	const node_ref& localMail, uint32 flags, const BmString& messageId)
+	const node_ref& localMail, uint32 flags, const BmString& messageId, const ExpungeAfter& then)
 {
 	imap::Op op;
 	op.type = imap::Op::APPEND;
@@ -400,7 +403,62 @@ BmImapSessionManager::QueueAppend(const BmString& account, const BmString& mailb
 	op.localId = BmImapLocalStore::LocalIdFor(localMail);
 	op.flags = flags;
 	op.messageId = messageId.String();
+	if (then.account.Length()) {
+		op.thenAccount = then.account.String();
+		op.thenMailbox = then.mailbox.String();
+		op.thenUid = then.uid;
+		op.thenFlags = then.keepLocal ? imap::Op::EXPUNGE_KEEP_LOCAL : 0;
+	}
 	Enqueue(account, op);
+}
+
+/*
+ * Session thread. mLock may be held by a thread joining this one (StopAll,
+ * AccountsChanged), so it is only tried: whoever holds it delivers the
+ * follow-up after the join instead.
+ */
+void
+BmImapSessionManager::AppendDone(Context* ctx, const imap::Op& op)
+{
+	if (op.thenAccount.empty())
+		return;
+	imap::Op expunge;
+	expunge.type = imap::Op::EXPUNGE;
+	expunge.mailbox = op.thenMailbox;
+	expunge.uids.push_back(op.thenUid);
+	expunge.flags = op.thenFlags;
+	{
+		std::lock_guard<std::mutex> lock(mFollowUpLock);
+		mFollowUps.push_back(std::make_pair(op.thenAccount, expunge));
+	}
+	while (!ctx->session->IsStopping()) {
+		std::unique_lock<std::mutex> lock(mLock, std::try_to_lock);
+		if (lock.owns_lock()) {
+			DeliverFollowUpsLocked();
+			return;
+		}
+		snooze(20 * 1000);
+	}
+}
+
+void
+BmImapSessionManager::DeliverFollowUpsLocked()
+{
+	std::vector<std::pair<std::string, imap::Op> > pending;
+	{
+		std::lock_guard<std::mutex> lock(mFollowUpLock);
+		pending.swap(mFollowUps);
+	}
+	for (size_t i = 0; i < pending.size(); ++i) {
+		Context* ctx = Find(pending[i].first.c_str());
+		if (!ctx) {
+			BM_LOGERR(BmString("IMAP account ") << pending[i].first.c_str()
+						  << " is gone, server copy kept: " << pending[i].second.Describe().c_str());
+			continue;
+		}
+		ctx->ops->Enqueue(pending[i].second);
+		ctx->session->Wake();
+	}
 }
 
 void

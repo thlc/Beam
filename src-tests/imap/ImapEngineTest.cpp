@@ -274,6 +274,35 @@ TestConnectionScripted()
 }
 
 static void
+TestExpungeWithoutUidplus()
+{
+	MemoryTransport t("* OK [CAPABILITY IMAP4rev1] ready\r\n");
+	Connection c(t);
+	c.ReadGreeting();
+
+	// 7 was marked \\Deleted by another client: shielded, then restored
+	t.ClearOutput();
+	t.Feed("* SEARCH 5 7 9\r\nbm1 OK\r\nbm2 OK\r\n* 3 EXPUNGE\r\n* 4 EXPUNGE\r\nbm3 OK\r\nbm4 OK\r\n");
+	c.UidExpunge("5,9");
+	CHECK_EQ(t.Output(), "bm1 UID SEARCH DELETED\r\n"
+		"bm2 UID STORE 7 -FLAGS.SILENT (\\Deleted)\r\n"
+		"bm3 EXPUNGE\r\n"
+		"bm4 UID STORE 7 +FLAGS.SILENT (\\Deleted)\r\n");
+
+	// only ours deleted: plain EXPUNGE
+	t.ClearOutput();
+	t.Feed("* SEARCH 5\r\nbm5 OK\r\nbm6 OK\r\n");
+	c.UidExpunge("5");
+	CHECK_EQ(t.Output(), "bm5 UID SEARCH DELETED\r\nbm6 EXPUNGE\r\n");
+
+	// none of ours deleted: no EXPUNGE at all
+	t.ClearOutput();
+	t.Feed("* SEARCH 7\r\nbm7 OK\r\n");
+	c.UidExpunge("5");
+	CHECK_EQ(t.Output(), "bm7 UID SEARCH DELETED\r\n");
+}
+
+static void
 TestAuthScripted()
 {
 	MemoryTransport t("* OK [CAPABILITY IMAP4rev1 AUTH=CRAM-MD5 AUTH=PLAIN] ready\r\n"
@@ -434,6 +463,7 @@ main()
 	TestUtil();
 	TestConnectionScripted();
 	TestAuthScripted();
+	TestExpungeWithoutUidplus();
 	const char* host = getenv("IMAP_TEST_HOST");
 	if (host && *host) {
 		sHost = host;

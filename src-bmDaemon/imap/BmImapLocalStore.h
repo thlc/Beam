@@ -43,6 +43,7 @@ public:
 		unsigned flags, const std::string& rfc822, const std::string& internalDate);
 	void SetFlags(const imap::LocalMessage& msg, unsigned flags);
 	void RemoveMessage(const imap::LocalMessage& msg);
+	void QuarantineMessage(const std::string& wireName, const imap::LocalMessage& msg);
 	void Renumber(const imap::LocalMessage& msg, const std::string& wireName, uint32_t uidValidity,
 		uint32_t uid);
 	void AssignUid(const std::string& localId, const std::string& wireName, uint32_t uidValidity,
