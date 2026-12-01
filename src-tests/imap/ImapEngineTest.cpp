@@ -319,6 +319,12 @@ TestFuzzRegressions()
 	Connection c(t);
 	c.ReadGreeting();
 	CHECK_THROWS(c.Select("INBOX"), ProtocolError);
+
+	// numbers beyond 32 bits, ranges overflowing the size check
+	CHECK_THROWS(ParseSequenceSet("1:18446744073709551615"), ProtocolError);
+	CHECK_THROWS(ParseSequenceSet("4294967296"), ProtocolError);
+	CHECK_THROWS(ParseSequenceSet("1:4294967295", 1000), ProtocolError);
+	CHECK_EQ(ParseSequenceSet("4294967295").size(), 1u);
 }
 
 static void

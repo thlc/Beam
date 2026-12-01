@@ -393,11 +393,12 @@ ParseSequenceSet(const std::string& set, size_t maxCount)
 		unsigned long hi = lo;
 		if (colon != std::string::npos)
 			hi = strtoul(part.c_str() + colon + 1, &end, 10);
-		if (*end != '\0' || part.empty() || lo == 0 || hi == 0)
+		if (*end != '\0' || part.empty() || lo == 0 || hi == 0 || lo > UINT32_MAX
+			|| hi > UINT32_MAX)
 			throw ProtocolError("bad sequence set: " + set);
 		if (lo > hi)
 			std::swap(lo, hi);
-		if (out.size() + (hi - lo + 1) > maxCount)
+		if (out.size() > maxCount || hi - lo >= maxCount - out.size())
 			throw ProtocolError("sequence set too large: " + set);
 		for (unsigned long n = lo; n <= hi; ++n)
 			out.push_back((uint32_t)n);
