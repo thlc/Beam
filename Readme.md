@@ -45,7 +45,13 @@ Only with identities it is possible to create different user personalities for o
 Whenever you create a receiving mail-account, one identity will automatically be created with it (the identity shares its name with the account). After you have set up the account, please select the new identity and (optionally) enter your name, mail-address and select a signature, that's all.   
 You can always create additional identities, you just have to select the mail-accounts that shall be used by the new identity (Beam will tell you to do so, if you haven't).
 
-5. **What's the difference between forwarding and redirecting a mail?**   
+5. **Is the IMAP support safe to use on my real mailbox?**   
+It is new code. Back up the server mailbox before the first use, for instance with `imapsync` to another account or `doveadm backup` on a Dovecot server you run. Keep in mind:
+   - deleting a folder in Beam deletes it, its sub-folders and their messages on the server, permanently;
+   - deleting a mail inside the Trash folder expunges it from the server;
+   - if the server resets a mailbox (its UIDVALIDITY changes), the old local copies are kept in the local folder `IMAP quarantine` rather than deleted.
+
+6. **What's the difference between forwarding and redirecting a mail?**   
 Forwarding a mail means to hand the content of a mail that you have received to another person. This is useful if you have just received the newest list of hot P2P servers and want to propagate ("forward") it to your friends.   
 Redirecting a mail means to bend the communication channel away from you to another person. Let's say you have received a support query, but you are the wrong person to ask. You know the person who can answer the query, so you redirect the mail to him/her. This way, the receiver of the redirect will get all the info he/she needs to answer the original author of the mail (a reply will go to the original author, not to you!).
 

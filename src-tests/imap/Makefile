@@ -22,7 +22,15 @@ check: all
 	./ImapEngineTest
 	./ImapSessionTest
 
-clean:
-	rm -f ImapEngineTest ImapSessionTest
+# parser/connection fuzzer (clang libFuzzer, Linux)
+FUZZCXX ?= clang++-19
+ImapFuzz: $(CORE) ImapFuzz.cpp $(HEADERS)
+	$(FUZZCXX) $(CPPFLAGS) -std=gnu++14 -g -O1 -fsanitize=fuzzer,address,undefined \
+		-fno-sanitize-recover=undefined -o $@ $(CORE) ImapFuzz.cpp
 
-.PHONY: all check clean
+fuzz: ImapFuzz
+
+clean:
+	rm -f ImapEngineTest ImapSessionTest ImapFuzz
+
+.PHONY: all check clean fuzz

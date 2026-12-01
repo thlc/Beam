@@ -1,2 +1,8 @@
 ImapEngineTest
 ImapSessionTest
+ImapFuzz
+fuzz-corpus/
+crash-*
+leak-*
+timeout-*
+oom-*
