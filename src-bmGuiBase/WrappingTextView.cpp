@@ -24,8 +24,25 @@
 #include "Colors.h"
 #include "WrappingTextView.h"
 
+static text_run_array*
+CopyRuns(const text_run_array* runs)
+{
+	if (!runs)
+		return NULL;
+	int32 sz = (int32)sizeof(int32) + runs->count * (int32)sizeof(text_run);
+	text_run_array* copy = (text_run_array*)malloc(sz);
+	copy->count = runs->count;
+	for (int32 i = 0; i < runs->count; i++)
+		copy->runs[i] = runs->runs[i];
+	return copy;
+}
+
 WrappingTextView::UndoInfo::UndoInfo()
-	: text_runs(NULL)
+	: isInsertion(false),
+	  offset(0),
+	  text_runs(NULL),
+	  fixed(false),
+	  deleteToRight(false)
 {
 }
 
@@ -34,59 +51,34 @@ WrappingTextView::UndoInfo::UndoInfo(
 	: isInsertion(ins),
 	  text(t, len),
 	  offset(offs),
-	  text_runs(NULL),
+	  text_runs(CopyRuns(runs)),
 	  fixed(false),
 	  deleteToRight(delToRight)
 {
-	if (runs) {
-		int32 sz = (int32)sizeof(int32) + runs->count * (int32)sizeof(text_run);
-		text_runs = (text_run_array*)malloc(sz);
-		for (int32 i = 0; i < runs->count; i++) {
-			text_runs->runs[i].offset = runs->runs[i].offset;
-			text_runs->runs[i].font = runs->runs[i].font;
-			text_runs->runs[i].color = runs->runs[i].color;
-		}
-	}
 }
 
 WrappingTextView::UndoInfo::UndoInfo(const UndoInfo& ui)
 	: isInsertion(ui.isInsertion),
 	  text(ui.text),
 	  offset(ui.offset),
-	  text_runs(NULL),
+	  text_runs(CopyRuns(ui.text_runs)),
 	  fixed(ui.fixed),
 	  deleteToRight(ui.deleteToRight)
 {
-	if (ui.text_runs) {
-		int32 sz = (int32)sizeof(int32) + ui.text_runs->count * (int32)sizeof(text_run);
-		text_runs = (text_run_array*)malloc(sz);
-		for (int32 i = 0; i < ui.text_runs->count; i++) {
-			text_runs->runs[i].offset = ui.text_runs->runs[i].offset;
-			text_runs->runs[i].font = ui.text_runs->runs[i].font;
-			text_runs->runs[i].color = ui.text_runs->runs[i].color;
-		}
-	}
 }
 
-WrappingTextView::UndoInfo
+WrappingTextView::UndoInfo&
 WrappingTextView::UndoInfo::operator=(const UndoInfo& ui)
 {
+	if (this == &ui)
+		return *this;
 	isInsertion = ui.isInsertion;
 	text = ui.text;
 	offset = ui.offset;
 	fixed = ui.fixed;
 	deleteToRight = ui.deleteToRight;
-	if (ui.text_runs) {
-		int32 sz = (int32)sizeof(int32) + ui.text_runs->count * (int32)sizeof(text_run);
-		text_runs = (text_run_array*)malloc(sz);
-		for (int32 i = 0; i < ui.text_runs->count; i++) {
-			text_runs->runs[i].offset = ui.text_runs->runs[i].offset;
-			text_runs->runs[i].font = ui.text_runs->runs[i].font;
-			text_runs->runs[i].color = ui.text_runs->runs[i].color;
-		}
-
-	} else
-		text_runs = NULL;
+	free(text_runs);
+	text_runs = CopyRuns(ui.text_runs);
 	return *this;
 }
 
@@ -135,14 +127,7 @@ WrappingTextView::UndoInfo::JoinTextRuns(const text_run_array* a_runs, int32 len
 			free(text_runs);
 			text_runs = new_runs;
 		} else {
-			// copy given textrun:
-			int32 sz = (int32)sizeof(int32) + a_runs->count * (int32)sizeof(text_run);
-			text_runs = (text_run_array*)malloc(sz);
-			for (int32 i = 0; i < a_runs->count; i++) {
-				text_runs->runs[i].offset = a_runs->runs[i].offset;
-				text_runs->runs[i].font = a_runs->runs[i].font;
-				text_runs->runs[i].color = a_runs->runs[i].color;
-			}
+			text_runs = CopyRuns(a_runs);
 		}
 	}
 }

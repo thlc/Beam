@@ -57,7 +57,7 @@ class IMPEXPBMGUIBASE WrappingTextView : public BTextView {
 		UndoInfo(bool ins, const char* t, int32 len, uint32 offs, const text_run_array* runs,
 			bool delToRight = false);
 		UndoInfo(const UndoInfo& ui);
-		UndoInfo operator=(const UndoInfo& ui);
+		UndoInfo& operator=(const UndoInfo& ui);
 		~UndoInfo();
 		void JoinTextRuns(const text_run_array* a_runs, int32 len, bool atFront);
 	};
