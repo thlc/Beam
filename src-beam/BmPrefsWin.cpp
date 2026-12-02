@@ -7,6 +7,10 @@
  */
 
 #include <Autolock.h>
+#include <math.h>
+
+#include <algorithm>
+
 #include <Font.h>
 #include <MenuField.h>
 #include <Message.h>
@@ -91,15 +95,20 @@ BmPrefsWin::BmPrefsWin()
 	  mPrefsListView(NULL),
 	  mPrefsViewContainer(NULL),
 	  mVertSplitter(NULL),
+	  mListMinWidth(0),
 	  mChanged(false)
 {
+	ColumnListView* listView = CreatePrefsListView(120, 200);
+	int listMin = int(ceilf(mListMinWidth));
+	int listMax = std::max(listMin, 200);
 	MView* mOuterGroup = new VGroup(minimax(-1, 550),
 		new MBorder(M_RAISED_BORDER, 5, NULL,
 			new HGroup(minimax(-1, 200),
 				mVertSplitter
-				= new UserResizeSplitView(new VGroup(minimax(100, 200, 200, 1E5),
-											  new BetterScrollView(minimax(100, 200, 200, 1E5),
-												  CreatePrefsListView(120, 200), BM_SV_V_SCROLLBAR),
+				= new UserResizeSplitView(new VGroup(minimax(listMin, 200, listMax, 1E5),
+											  new BetterScrollView(
+												  minimax(listMin, 200, listMax, 1E5),
+												  listView, BM_SV_V_SCROLLBAR),
 											  new Space(minimax(0, 2, 0, 2)), 0),
 					mPrefsViewContainer = new BmPrefsViewContainer(
 						new LayeredGroup(new BmPrefsView(NULL), new BmPrefsGeneralView(),
@@ -108,7 +117,7 @@ BmPrefsWin::BmPrefsWin()
 							new BmPrefsMailReadView(), new BmPrefsRecvMailView(),
 							new BmPrefsIdentityView(), new BmPrefsSignatureView(),
 							new BmPrefsFilterView(), new BmPrefsFilterChainView(), 0)),
-					"vsplitter", 150, B_VERTICAL, true, true, false, false, false, B_FOLLOW_NONE),
+					"vsplitter", float(listMin), B_VERTICAL, true, true, false, false, false, B_FOLLOW_NONE),
 				0)),
 		new Space(minimax(0, 10, 0, 10)),
 		new HGroup(new Space(),
@@ -187,55 +196,37 @@ BmPrefsWin::CreatePrefsListView(int32 width, int32 height)
 	mPrefsListView->AddColumn(new CLVColumn(
 		"   Category", 300.0, CLV_NOT_MOVABLE | CLV_NOT_RESIZABLE | CLV_TELL_ITEMS_WIDTH, 300.0));
 
-	CLVEasyItem* item;
-	item = new CLVEasyItem(0, false, false, mPrefsListView);
-	item->SetColumnContent(1, "General");
-	item->SetExpanded(true);
-	mPrefsListView->AddItem(item);
-
-	item = new CLVEasyItem(1, false, false, mPrefsListView);
-	item->SetColumnContent(1, "Shortcuts");
-	mPrefsListView->AddItem(item);
-
-	item = new CLVEasyItem(1, false, false, mPrefsListView);
-	item->SetColumnContent(1, "Logging");
-	mPrefsListView->AddItem(item);
-
-	item = new CLVEasyItem(0, true, false, mPrefsListView);
-	item->SetColumnContent(1, "Sending mail");
-	item->SetExpanded(true);
-	mPrefsListView->AddItem(item);
-
-	item = new CLVEasyItem(1, false, false, mPrefsListView);
-	item->SetColumnContent(1, "Accounts");
-	mPrefsListView->AddItem(item);
-
-	item = new CLVEasyItem(0, true, false, mPrefsListView);
-	item->SetColumnContent(1, "Receiving mail");
-	item->SetExpanded(true);
-	mPrefsListView->AddItem(item);
-
-	item = new CLVEasyItem(1, false, false, mPrefsListView);
-	item->SetColumnContent(1, "Accounts");
-	mPrefsListView->AddItem(item);
-
-	item = new CLVEasyItem(0, true, false, mPrefsListView);
-	item->SetColumnContent(1, "Identities");
-	item->SetExpanded(true);
-	mPrefsListView->AddItem(item);
-
-	item = new CLVEasyItem(1, false, false, mPrefsListView);
-	item->SetColumnContent(1, "Signatures");
-	mPrefsListView->AddItem(item);
-
-	item = new CLVEasyItem(0, true, false, mPrefsListView);
-	item->SetColumnContent(1, "Filtering mail");
-	item->SetExpanded(true);
-	mPrefsListView->AddItem(item);
-
-	item = new CLVEasyItem(1, false, false, mPrefsListView);
-	item->SetColumnContent(1, "Chains");
-	mPrefsListView->AddItem(item);
+	struct Category {
+		uint32 level;
+		bool superItem;
+		const char* label;
+	};
+	static const Category categories[] = {
+		{0, false, "General"},
+		{1, false, "Shortcuts"},
+		{1, false, "Logging"},
+		{0, true, "Sending mail"},
+		{1, false, "Accounts"},
+		{0, true, "Receiving mail"},
+		{1, false, "Accounts"},
+		{0, true, "Identities"},
+		{1, false, "Signatures"},
+		{0, true, "Filtering mail"},
+		{1, false, "Chains"},
+	};
+	mListMinWidth = 0;
+	for (size_t i = 0; i < sizeof(categories) / sizeof(categories[0]); ++i) {
+		CLVEasyItem* item = new CLVEasyItem(
+			categories[i].level, categories[i].superItem, false, mPrefsListView);
+		item->SetColumnContent(1, categories[i].label);
+		if (i == 0 || categories[i].superItem)
+			item->SetExpanded(true);
+		mPrefsListView->AddItem(item);
+		mListMinWidth = MAX(mListMinWidth,
+			font.StringWidth(categories[i].label) + float(categories[i].level) * EXPANDER_SHIFT);
+	}
+	// expander column, text insets, scrollbar and frame
+	mListMinWidth += 10 + 2 * 8 + B_V_SCROLL_BAR_WIDTH + 6;
 
 	return mPrefsListView;
 }

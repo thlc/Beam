@@ -50,6 +50,7 @@ private:
 	ColumnListView* mPrefsListView;
 	BmPrefsViewContainer* mPrefsViewContainer;
 	UserResizeSplitView* mVertSplitter;
+	float mListMinWidth;
 
 	bool mChanged;
 	MButton* mSaveButton;
