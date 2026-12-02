@@ -7,12 +7,19 @@
  */
 #include <Alert.h>
 #include <Application.h>
+#include <Directory.h>
 #include <Entry.h>
 #include <FilePanel.h>
 #include <MenuItem.h>
 #include <Path.h>
 #include <PopUpMenu.h>
 #include <Roster.h>
+
+#include <ctype.h>
+#include <stdlib.h>
+
+#include <algorithm>
+#include <vector>
 
 #include <BeBuild.h>
 #ifdef B_BEOS_VERSION_DANO
@@ -42,6 +49,7 @@ class BRect;
 #include "BmPrefs.h"
 #include "BmPrefsGeneralView.h"
 #include "BmResources.h"
+#include "BmRosterBase.h"
 #include "BmToolbarButton.h"
 #include "BmUtil.h"
 
@@ -51,6 +59,7 @@ class BRect;
 \********************************************************************************/
 
 const char* const BmPrefsGeneralView::MSG_WORKSPACE = "wspace";
+const char* const BmPrefsGeneralView::MSG_ICON_PATH = "iconpath";
 
 /*------------------------------------------------------------------------------*\
 	()
@@ -58,8 +67,7 @@ const char* const BmPrefsGeneralView::MSG_WORKSPACE = "wspace";
 \*------------------------------------------------------------------------------*/
 BmPrefsGeneralView::BmPrefsGeneralView()
 	: inherited("General options"),
-	  mMailboxPanel(NULL),
-	  mIconboxPanel(NULL)
+	  mMailboxPanel(NULL)
 {
 	MView* view = new VGroup(new Space(minimax(0, 10, 0, 10)),
 		new HGroup(
@@ -80,9 +88,7 @@ BmPrefsGeneralView::BmPrefsGeneralView()
 				new VGroup(mToolbarLabelControl
 						   = new BmMenuControl("Layout of labels in toolbar:", new BPopUpMenu("")),
 					new Space(minimax(0, 10, 0, 10)),
-					new HGroup(mIconboxButton = new BetterButton(IconboxButtonLabel().String(),
-								   new BMessage(BM_SELECT_ICONBOX), this, minimax(-1, -1, -1, -1)),
-						new Space(), 0),
+					mIconsetControl = new BmMenuControl("Icon set:", new BPopUpMenu("")),
 					0)),
 			0),
 		new HGroup(mMailboxButton = new BetterButton(MailboxButtonLabel().String(),
@@ -102,12 +108,12 @@ BmPrefsGeneralView::BmPrefsGeneralView()
 \*------------------------------------------------------------------------------*/
 BmPrefsGeneralView::~BmPrefsGeneralView()
 {
-	delete mIconboxPanel;
 	delete mMailboxPanel;
 	TheBubbleHelper->SetHelp(mWorkspaceControl, NULL);
 	TheBubbleHelper->SetHelp(mListviewLikeTrackerControl, NULL);
 	TheBubbleHelper->SetHelp(mShowTooltipsControl, NULL);
 	TheBubbleHelper->SetHelp(mToolbarLabelControl, NULL);
+	TheBubbleHelper->SetHelp(mIconsetControl, NULL);
 }
 
 /*------------------------------------------------------------------------------*\
@@ -126,16 +132,64 @@ BmPrefsGeneralView::MailboxButtonLabel()
 	()
 		-
 \*------------------------------------------------------------------------------*/
-BmString
-BmPrefsGeneralView::IconboxButtonLabel()
+static BmString
+FolderName(const BmString& path)
 {
-	BmString label("Select icon folder (currently '");
-	BmString iconPath = ThePrefs->GetString("IconPath");
-	int32 pos = iconPath.FindLast("/");
-	if (pos >= B_OK)
-		iconPath.Remove(0, pos + 1);
-	label << iconPath << "')" B_UTF8_ELLIPSIS;
-	return label;
+	int32 pos = path.FindLast('/');
+	return pos >= 0 ? BmString(path.String() + pos + 1) : path;
+}
+
+// "iconset 16 nuvola be-red" -> 16, 0 if the folder is named otherwise
+int32
+BmPrefsGeneralView::IconsetSize(const BmString& path)
+{
+	BmString name = FolderName(path);
+	return name.ICompare("iconset ", 8) == 0 ? atoi(name.String() + 8) : 0;
+}
+
+// "iconset 16 nuvola be-red" -> "nuvola be-red (16 px)"
+BmString
+BmPrefsGeneralView::IconsetLabel(const BmString& path)
+{
+	BmString name = FolderName(path);
+	if (name.ICompare("iconset ", 8) == 0) {
+		name.Remove(0, 8);
+		int32 space = name.FindFirst(' ');
+		if (space > 0) {
+			BmString size(name.String(), space);
+			name.Remove(0, space + 1);
+			name << " (" << size << " px)";
+		}
+	}
+	if (name.Length())
+		name[0] = (char)toupper(name[0]);
+	return name;
+}
+
+void
+BmPrefsGeneralView::AddIconset(const BmString& path)
+{
+	BMessage* msg = new BMessage(BM_ICONSET_SELECTED);
+	msg->AddString(MSG_ICON_PATH, path.String());
+	AddItemToMenu(mIconsetControl->Menu(), new BMenuItem(IconsetLabel(path).String(), msg), this);
+}
+
+void
+BmPrefsGeneralView::MarkIconset()
+{
+	BmString current = ThePrefs->GetString("IconPath");
+	BMenu* menu = mIconsetControl->Menu();
+	for (int32 i = 0; i < menu->CountItems(); ++i) {
+		const char* path = NULL;
+		BMessage* msg = menu->ItemAt(i)->Message();
+		if (msg && msg->FindString(MSG_ICON_PATH, &path) == B_OK && current == path) {
+			mIconsetControl->MarkItem(menu->ItemAt(i)->Label());
+			return;
+		}
+	}
+	// a folder chosen by hand in an older version
+	AddIconset(current);
+	mIconsetControl->MarkItem(IconsetLabel(current).String());
 }
 
 /*------------------------------------------------------------------------------*\
@@ -159,6 +213,9 @@ BmPrefsGeneralView::Initialize()
 	TheBubbleHelper->SetHelp(mToolbarLabelControl,
 		"Here you can select if and where the label\n"
 		"shall be shown inside a toolbar button");
+	TheBubbleHelper->SetHelp(mIconsetControl,
+		"The icons used in toolbars and lists.\n"
+		"Smaller sets make the toolbars smaller.");
 
 	// add workspaces:
 	int32 count = count_workspaces();
@@ -180,6 +237,24 @@ BmPrefsGeneralView::Initialize()
 		AddItemToMenu(mToolbarLabelControl->Menu(), new BMenuItem(layouts[i], msg), this);
 	}
 
+	// add the icon sets shipped in Beam's "Icons" folder, smallest first:
+	std::vector<BmString> iconsets;
+	BDirectory iconsDir((BmString(BeamRoster->AppPath()) << "/Icons").String());
+	BEntry entry;
+	while (iconsDir.GetNextEntry(&entry, true) == B_OK) {
+		BPath path;
+		if (entry.IsDirectory() && entry.GetPath(&path) == B_OK)
+			iconsets.push_back(path.Path());
+	}
+	std::sort(iconsets.begin(), iconsets.end(), [](const BmString& a, const BmString& b) {
+		int32 sa = IconsetSize(a), sb = IconsetSize(b);
+		if (sa != sb)
+			return sa < sb;
+		return IconsetLabel(a).ICompare(IconsetLabel(b)) < 0;
+	});
+	for (size_t i = 0; i < iconsets.size(); ++i)
+		AddIconset(iconsets[i]);
+
 	Update();
 }
 
@@ -192,6 +267,7 @@ BmPrefsGeneralView::Update()
 {
 	mWorkspaceControl->MarkItem(ThePrefs->GetString("Workspace", "Current").String());
 	mToolbarLabelControl->MarkItem(ThePrefs->GetString("ShowToolbarLabel", "Bottom").String());
+	MarkIconset();
 	mListviewLikeTrackerControl->SetValueSilently(ThePrefs->GetBool("ListviewLikeTracker", false));
 	mShowTooltipsControl->SetValueSilently(ThePrefs->GetBool("ShowTooltips", true));
 }
@@ -271,6 +347,18 @@ BmPrefsGeneralView::MessageReceived(BMessage* msg)
 					TheToolbarManager->UpdateAll();
 					NoticeChange();
 				}
+				break;
+			}
+			case BM_ICONSET_SELECTED:
+			{
+				const char* path = NULL;
+				if (msg->FindString(MSG_ICON_PATH, &path) == B_OK) {
+					ThePrefs->SetString("IconPath", path);
+					TheResources->InitializeWithPrefs();
+					TheToolbarManager->UpdateAll();
+					NoticeChange();
+				}
+				break;
 			}
 			case BM_WORKSPACE_SELECTED:
 			{
@@ -335,43 +423,14 @@ BmPrefsGeneralView::MessageReceived(BMessage* msg)
 					if (entry.GetPath(&path) == B_OK) {
 						ThePrefs->SetString("MailboxPath", path.Path());
 						mMailboxButton->SetLabel(MailboxButtonLabel().String());
+						layoutprefs();
+						layout(Bounds());
 						TheMailFolderList->MailboxPathHasChanged(true);
 						NoticeChange();
 						BAlert* alert = new BAlert("Mailbox path",
 							"Done, Beam will use the new mailbox after a restart", "OK", NULL, NULL,
 							B_WIDTH_AS_USUAL, B_INFO_ALERT);
 						alert->Go();
-					}
-				}
-				break;
-			}
-			case BM_SELECT_ICONBOX:
-			{
-				entry_ref iconboxRef;
-				BMessenger msnger(this);
-				if (msg->FindRef("refs", 0, &iconboxRef) != B_OK) {
-					// first step, let user select new iconbox:
-					if (!mIconboxPanel) {
-						BmString iconPath = ThePrefs->GetString("IconPath");
-						int32 pos = iconPath.FindLast('/');
-						if (pos >= 0)
-							iconPath.Truncate(pos);
-						entry_ref eref;
-						status_t err = get_ref_for_path(iconPath.String(), &eref);
-						mIconboxPanel = new BFilePanel(B_OPEN_PANEL, &msnger,
-							err == B_OK ? &eref : NULL, B_DIRECTORY_NODE, false, msg);
-					}
-					mIconboxPanel->Show();
-				} else {
-					// second step, set iconbox accordingly:
-					BEntry entry(&iconboxRef);
-					BPath path;
-					if (entry.GetPath(&path) == B_OK) {
-						ThePrefs->SetString("IconPath", path.Path());
-						mIconboxButton->SetLabel(IconboxButtonLabel().String());
-						TheResources->InitializeWithPrefs();
-						TheToolbarManager->UpdateAll();
-						NoticeChange();
 					}
 				}
 				break;
@@ -383,10 +442,6 @@ BmPrefsGeneralView::MessageReceived(BMessage* msg)
 				if (mMailboxPanel && !mMailboxPanel->IsShowing()) {
 					delete mMailboxPanel;
 					mMailboxPanel = NULL;
-				}
-				if (mIconboxPanel && !mIconboxPanel->IsShowing()) {
-					delete mIconboxPanel;
-					mIconboxPanel = NULL;
 				}
 				break;
 			}
