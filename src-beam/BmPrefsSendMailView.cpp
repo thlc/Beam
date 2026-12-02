@@ -280,7 +280,7 @@ BmPrefsSendMailView::Initialize()
 		mAccListView, "This listview shows every SMTP account you have defined.");
 	TheBubbleHelper->SetHelp(mAccountControl,
 		"Here you can enter a name for this SMTP account.\n"
-		"This name is used to identify this account in Beam.");
+		"This name is used to identify this account in Beamap.");
 	TheBubbleHelper->SetHelp(mDomainControl,
 		"Some SMTP servers check the domain announced by the client\n"
 		"at session start. This check will fail if the domain of the client-pc\n"
@@ -313,9 +313,9 @@ BmPrefsSendMailView::Initialize()
 									 : "Certificate support is not available,\n"
 									   "no addon could be loaded");
 	TheBubbleHelper->SetHelp(mStorePwdControl,
-		"Checking this allows Beam to store the given \n"
+		"Checking this allows Beamap to store the given \n"
 		"password unsafely on disk.\n"
-		"If you uncheck this, Beam will ask you for the password\n"
+		"If you uncheck this, Beamap will ask you for the password\n"
 		"everytime you use this account.");
 	TheBubbleHelper->SetHelp(mServerControl,
 		"Please enter the full name of the SMTP server \n"
@@ -354,7 +354,7 @@ BmPrefsSendMailView::Initialize()
 		"LOGIN		- is another simple auth-mode that sends passwords in cleartext\n"
 		"<none> 		- is the simplest mode, no authentication at all.");
 	TheBubbleHelper->SetHelp(mCheckAndSuggestButton,
-		"When you click here, Beam will connect to the SMTP server,\n"
+		"When you click here, Beamap will connect to the SMTP server,\n"
 		"check which authentication types it supports and select\n"
 		"the most secure.");
 	TheBubbleHelper->SetHelp(mAcceptedCertControl,
@@ -363,7 +363,7 @@ BmPrefsSendMailView::Initialize()
 		"sessions.");
 	TheBubbleHelper->SetHelp(mClearAcceptedCertButton,
 		"Pressing this button resets the certificate information for\n"
-		"this account, such that Beam no longer accepts the server's\n"
+		"this account, such that Beamap no longer accepts the server's\n"
 		"certificate automatically.");
 
 	mAccountControl->SetTarget(this);

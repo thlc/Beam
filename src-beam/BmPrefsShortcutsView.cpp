@@ -148,7 +148,7 @@ BmPrefsShortcutsView::Initialize()
 	inherited::Initialize();
 
 	TheBubbleHelper->SetHelp(mListView,
-		"This list view contains all menu items of Beam \nwith their current shortcuts.");
+		"This list view contains all menu items of Beamap \nwith their current shortcuts.");
 	TheBubbleHelper->SetHelp(mShortcutControl,
 		"Here you can define the shortcut to be used for the currently selected item.\nJust type "
 		"the shortcut you wish to use, but leave out the menu key \n(i.e. <ALT> or <CTRL>), that "

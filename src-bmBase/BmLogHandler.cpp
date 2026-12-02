@@ -191,14 +191,14 @@ BmLogHandler::BmLogHandler(uint32 logLevels, node_ref* appFolderNodeRef)
 	BPath logPath;
 	if (find_directory(B_SYSTEM_LOG_DIRECTORY, &logPath, true) == B_OK) {
 		mLogFolder.SetTo(logPath.Path());
-		if (!mLogFolder.Contains("beam")) {
+		if (!mLogFolder.Contains("beamap")) {
 			// try to move old logs-folder from app-folder to /var/log:
 			BDirectory appFolder(appFolderNodeRef);
 			if (appFolder.Contains("logs")) {
-				// ok, logs-folder exists at old place, we move to /var/log/beam:
+				// ok, logs-folder exists at old place, we move to /var/log/beamap:
 				BPath oldLogPath(&appFolder, "logs");
 				BmString mvCmd = BmString("mv ")
-								 << oldLogPath.Path() << " " << logPath.Path() << "/" << "beam";
+								 << oldLogPath.Path() << " " << logPath.Path() << "/" << "beamap";
 				system(mvCmd.String());
 			}
 		}
@@ -275,12 +275,12 @@ BmLogHandler::WatcherInfoFor(const BmString& logname)
 BmLogHandler::BmLogfile*
 BmLogHandler::FindLogfile(const BmString& ln)
 {
-	BmString logFolderName = BeamInTestMode ? "beam_test"  // use another log-folder in testmode
-											: "beam";
+	BmString logFolderName = BeamInTestMode ? "beamap_test"  // use another log-folder in testmode
+											: "beamap";
 	BAutolock lock(mLocker);
 	if (!lock.IsLocked())
 		throw BM_runtime_error("LogToFile(): Unable to get lock on loghandler");
-	BmString logname = ln.Length() ? ln : BmString("Beam");
+	BmString logname = ln.Length() ? ln : BmString("Beamap");
 	BmString name = logFolderName + "/" + logname + ".log";
 	BmLogfile* log = LogfileFor(logname);
 	if (!log) {

@@ -95,7 +95,7 @@ BmPrefsGeneralView::BmPrefsGeneralView()
 					   new BMessage(BM_SELECT_MAILBOX), this, minimax(-1, -1, -1, -1)),
 			new Space(), 0),
 		new Space(minimax(10, 0, 10, 0)),
-		new HGroup(new BetterButton("Make Beam preferred app for email" B_UTF8_ELLIPSIS,
+		new HGroup(new BetterButton("Make Beamap preferred app for email" B_UTF8_ELLIPSIS,
 					   new BMessage(BM_MAKE_BEAM_STD_APP), this, minimax(-1, -1, -1, -1)),
 			new Space(), 0),
 		new Space(), 0);
@@ -202,12 +202,12 @@ BmPrefsGeneralView::Initialize()
 	inherited::Initialize();
 
 	TheBubbleHelper->SetHelp(
-		mWorkspaceControl, "In this menu you can select the workspace that Beam should live in.");
+		mWorkspaceControl, "In this menu you can select the workspace that Beamap should live in.");
 	TheBubbleHelper->SetHelp(mListviewLikeTrackerControl,
-		"If checked, Beam's list views will behave like the one's in Tracker:\n"
+		"If checked, Beamap's list views will behave like the one's in Tracker:\n"
 		"Shift-click toggles selection, Option-click expands selection.");
 	TheBubbleHelper->SetHelp(mShowTooltipsControl,
-		"Checking this makes Beam show a small \n"
+		"Checking this makes Beamap show a small \n"
 		"info window (just like this one) when the \n"
 		"mouse pointer hovers over a GUI item.");
 	TheBubbleHelper->SetHelp(mToolbarLabelControl,
@@ -374,8 +374,8 @@ BmPrefsGeneralView::MessageReceived(BMessage* msg)
 				int32 buttonPressed;
 				if (msg->FindInt32("which", &buttonPressed) != B_OK) {
 					// first step, ask user about it:
-					BAlert* alert = new BAlert("Set Beam as preferred app",
-						"This will make Beam the preferred application for "
+					BAlert* alert = new BAlert("Set Beamap as preferred app",
+						"This will make Beamap the preferred application for "
 						"the following mimetypes:\n\n"
 						"\tEmail (text/x-email)\n"
 						"\tInternet-messages (message/rfc822).",
@@ -395,8 +395,8 @@ BmPrefsGeneralView::MessageReceived(BMessage* msg)
 						if (mt.InitCheck() == B_OK)
 							mt.SetPreferredApp(appInfo.signature);
 						NoticeChange();
-						BAlert* alert = new BAlert("Set Beam as preferred app",
-							"Done, Beam is now the preferred application for email.", "OK", NULL,
+						BAlert* alert = new BAlert("Set Beamap as preferred app",
+							"Done, Beamap is now the preferred application for email.", "OK", NULL,
 							NULL, B_WIDTH_AS_USUAL, B_INFO_ALERT);
 						alert->Go();
 					}
@@ -428,7 +428,7 @@ BmPrefsGeneralView::MessageReceived(BMessage* msg)
 						TheMailFolderList->MailboxPathHasChanged(true);
 						NoticeChange();
 						BAlert* alert = new BAlert("Mailbox path",
-							"Done, Beam will use the new mailbox after a restart", "OK", NULL, NULL,
+							"Done, Beamap will use the new mailbox after a restart", "OK", NULL, NULL,
 							B_WIDTH_AS_USUAL, B_INFO_ALERT);
 						alert->Go();
 					}

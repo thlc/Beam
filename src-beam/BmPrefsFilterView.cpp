@@ -253,7 +253,7 @@ BmPrefsFilterView::Initialize()
 		mFilterListView, "This list view shows every filter you have defined.");
 	TheBubbleHelper->SetHelp(mFilterControl,
 		"Here you can enter a name for this filter.\n"
-		"This name is used to identify this filter in Beam.");
+		"This name is used to identify this filter in Beamap.");
 	TheBubbleHelper->SetHelp(mAddToChainControl,
 		"If checked, new filters will be added\n"
 		"to the default chain automatically.");

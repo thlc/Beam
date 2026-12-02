@@ -837,7 +837,7 @@ BmBodyPartView::ItemInvoked(int32 index)
 				BmString s("ATTENTION!\n\n");
 				s << "The attachment has been declared to be of type \n\n\t" << bodyPart->MimeType()
 				  << "\n\nbut Haiku thinks it is in fact of type\n\n\t" << realMT
-				  << "\n\nWhat would you like Beam to do?";
+				  << "\n\nWhat would you like Beamap to do?";
 				BmString openReal = BmString("Open as ") << realMT;
 				BmString openDeclared = BmString("Open as ") << bodyPart->MimeType();
 				BAlert* alert = new BAlert(

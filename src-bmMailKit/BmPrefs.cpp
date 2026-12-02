@@ -550,7 +550,7 @@ BmPrefs::GetShortcutDefaults(BMessage* shortcutsMsg)
 {
 	if (!shortcutsMsg)
 		shortcutsMsg = new BMessage;
-	SetShortcutIfNew(shortcutsMsg, "About Beam", "");
+	SetShortcutIfNew(shortcutsMsg, "About Beamap", "");
 	SetShortcutIfNew(shortcutsMsg, "Check mail", "M");
 	SetShortcutIfNew(shortcutsMsg, "Check all accounts", "<SHIFT>M");
 	SetShortcutIfNew(shortcutsMsg, "Close", "W");
@@ -584,7 +584,7 @@ BmPrefs::GetShortcutDefaults(BMessage* shortcutsMsg)
 	SetShortcutIfNew(shortcutsMsg, "Preferences", "<SHIFT>P");
 	SetShortcutIfNew(shortcutsMsg, "Previous message", "<UP_ARROW>");
 	SetShortcutIfNew(shortcutsMsg, "Print message", "P");
-	SetShortcutIfNew(shortcutsMsg, "Quit Beam", "Q");
+	SetShortcutIfNew(shortcutsMsg, "Quit Beamap", "Q");
 	SetShortcutIfNew(shortcutsMsg, "Recache folder", "");
 	SetShortcutIfNew(shortcutsMsg, "Redirect", "B");
 	SetShortcutIfNew(shortcutsMsg, "Redo", "<SHIFT>Z");

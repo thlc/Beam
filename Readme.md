@@ -1,5 +1,13 @@
-# ![icon](icon.png) Beam
-_BEware, Another Mailer_
+# ![icon](icon.png) Beamap
+_A fork of Beam (BEware, Another Mailer) with native IMAP_
+
+On first start, Beamap copies the settings of an existing Beam installation
+(`~/config/settings/Beam` → `~/config/settings/Beamap`); Beam's own files are
+not changed.
+
+Beamap fork by Thomas Lecomte, with the help of Claude Opus:
+<https://github.com/thlc/Beamap>. Beam itself is (c) Oliver Tappe and the Beam
+contributors (upstream: <https://github.com/HaikuArchives/Beam>).
 
 ### Main features
 
@@ -27,7 +35,7 @@ _BEware, Another Mailer_
 ![screenshot](screenshot.png)
 
 Beam was originally developed by Oliver Tappe and is distributed under the GPL (see GnuGeneralPublicLicense.txt).   
-If you have questions, suggestions, complaints or a nice set of icons, file a ticket at the [issue tracker](https://github.com/HaikuArchives/Beam/issues) or submit a pull-request.
+If you have questions, suggestions, complaints or a nice set of icons, file a ticket at the [issue tracker](https://github.com/thlc/Beamap/issues) or submit a pull-request.
 
 ### Frequently asked questions
 
@@ -68,7 +76,7 @@ Redirecting a mail means to bend the communication channel away from you to anot
 
 ### Build instructions
 
-There's already a [HaikuPorts](https://github.com/haikuports/haikuports/wiki) recipe for Beam and the built package is available with the HaikuDepot application. To build Beam manually, make sure you have all needed dependencies. You install them with pkgman:
+The original Beam is available in HaikuDepot ([HaikuPorts](https://github.com/haikuports/haikuports/wiki) recipe); Beamap is not packaged there yet. `scripts/make-hpkg.sh` builds a Beamap package. To build Beamap manually, make sure you have all needed dependencies. You install them with pkgman:
 
 ```
 pkgman install devel:libiconv devel:liblayout devel:libpcre devel:libssl

@@ -39,10 +39,10 @@
  ***********************************************************/
 extern "C" _EXPORT BView* instantiate_deskbar_item();
 
-const char* BM_DESKBAR_APP_SIG = "application/x-vnd.zooey-beam_deskbar";
-const char* BM_APP_SIG = "application/x-vnd.zooey-beam";
+const char* BM_DESKBAR_APP_SIG = "application/x-vnd.beamap_deskbar";
+const char* BM_APP_SIG = "application/x-vnd.beamap";
 
-const char* const BM_DeskbarItemName = "Beam_DeskbarItem";
+const char* const BM_DeskbarItemName = "Beamap_DeskbarItem";
 const char* const BM_DeskbarNormal = "DeskbarIconNormal";
 const char* const BM_DeskbarNew = "DeskbarIconNew";
 
@@ -539,7 +539,7 @@ BmDeskbarView::ShowMenu(BPoint point)
 	theMenu->AddItem(item);
 
 	theMenu->AddSeparatorItem();
-	item = new BMenuItem("Quit Beam", new BMessage(B_QUIT_REQUESTED));
+	item = new BMenuItem("Quit Beamap", new BMessage(B_QUIT_REQUESTED));
 	item->SetTarget(BMessenger(BM_APP_SIG));
 	theMenu->AddItem(item);
 

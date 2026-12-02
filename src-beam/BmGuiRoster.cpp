@@ -416,7 +416,7 @@ BmGuiRoster::AddCharsetMenu(BMenu* menu, BHandler* target, int32 msgType)
 void
 BmGuiRoster::RebuildLogMenu(BmMenuControllerBase* logMenu)
 {
-	const char* logNames[] = {"Beam", "Filter", "MailParser", NULL};
+	const char* logNames[] = {"Beamap", "Filter", "MailParser", NULL};
 	BMenuItem* old;
 	while ((old = logMenu->RemoveItem((int32)0)) != NULL)
 		delete old;

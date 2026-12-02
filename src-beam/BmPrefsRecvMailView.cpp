@@ -343,7 +343,7 @@ BmPrefsRecvMailView::Initialize()
 		mAccListView, "This list view shows every receiving account you have defined.");
 	TheBubbleHelper->SetHelp(mAccountControl,
 		"Here you can enter a name for this account.\n"
-		"This name is used to identify this account in Beam.");
+		"This name is used to identify this account in Beamap.");
 	TheBubbleHelper->SetHelp(mLoginControl,
 		"Here you can enter the username which \n"
 		"will be used during authentication.");
@@ -387,9 +387,9 @@ BmPrefsRecvMailView::Initialize()
 		"shows up as soon as it arrives (IMAP IDLE).\n"
 		"Otherwise the inbox is checked every minute.");
 	TheBubbleHelper->SetHelp(mStorePwdControl,
-		"Checking this allows Beam to store the given \n"
+		"Checking this allows Beamap to store the given \n"
 		"password unsafely on disk.\n"
-		"If you uncheck this, Beam will ask you for the password\n"
+		"If you uncheck this, Beamap will ask you for the password\n"
 		"everytime you use this account.");
 	static BmString encrHelp;
 	if (TheNetEndpointRoster->SupportsEncryption()) {
@@ -429,13 +429,13 @@ BmPrefsRecvMailView::Initialize()
 		"for every mail received through this account.");
 	for (int i = 0; i < SERVER_FOLDER_COUNT; ++i) {
 		TheBubbleHelper->SetHelp(mServerFolderControls[i],
-			"The folder on the server that Beam uses for this purpose.\n"
+			"The folder on the server that Beamap uses for this purpose.\n"
 			"'Automatic' uses the folder the server marks for it,\n"
 			"or else the one with the usual name.\n"
 			"The list is known once the account has connected.");
 	}
 	TheBubbleHelper->SetHelp(mCheckAndSuggestButton,
-		"When you click here, Beam will connect to the server,\n"
+		"When you click here, Beamap will connect to the server,\n"
 		"check which authentication types it supports and select\n"
 		"the most secure.");
 	TheBubbleHelper->SetHelp(mAutoCheckIfPppUpControl,
@@ -451,7 +451,7 @@ BmPrefsRecvMailView::Initialize()
 		"sessions.");
 	TheBubbleHelper->SetHelp(mClearAcceptedCertButton,
 		"Pressing this button resets the certificate information for\n"
-		"this account, such that Beam no longer accepts the server's\n"
+		"this account, such that Beamap no longer accepts the server's\n"
 		"certificate automatically.");
 
 	mAccountControl->SetTarget(this);

@@ -231,9 +231,9 @@ BmMainWindow::CreateMenu()
 	menu->AddItem(new BmMenuController("Show log", this, new BMessage(BMM_SHOW_LOGFILE),
 		&BmGuiRosterBase::RebuildLogMenu, BM_MC_MOVE_RIGHT));
 	menu->AddSeparatorItem();
-	menu->AddItem(CreateMenuItem("About Beam" B_UTF8_ELLIPSIS, B_ABOUT_REQUESTED));
+	menu->AddItem(CreateMenuItem("About Beamap" B_UTF8_ELLIPSIS, B_ABOUT_REQUESTED));
 	menu->AddSeparatorItem();
-	menu->AddItem(CreateMenuItem("Quit Beam", B_QUIT_REQUESTED));
+	menu->AddItem(CreateMenuItem("Quit Beamap", B_QUIT_REQUESTED));
 	mMainMenuBar->AddItem(menu);
 
 	// Edit
@@ -382,7 +382,7 @@ BmMainWindow::MessageReceived(BMessage* msg)
 					states.erase(account);
 				else
 					states[account] = msg->FindString("bm:text");
-				BmString title("Beam");
+				BmString title("Beamap");
 				for (std::map<BmString, BmString>::const_iterator it = states.begin();
 					 it != states.end(); ++it)
 					title << "  " B_UTF8_BULLET "  " << it->first << ": " << it->second;

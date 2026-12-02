@@ -1,10 +1,10 @@
 #!/bin/bash
-# Build Beam and pack it as a Haiku package (.hpkg). Run on Haiku from
+# Build Beamap and pack it as a Haiku package (.hpkg). Run on Haiku from
 # anywhere inside the source tree:
 #   scripts/make-hpkg.sh [revision]        (default revision: 1)
 # The version comes from resources/BmAppResources.rdef. Result:
-#   generated/beam-<version>-<revision>-<arch>.hpkg
-# Install with: pkgman install generated/beam-*.hpkg
+#   generated/beamap-<version>-<revision>-<arch>.hpkg
+# Install with: pkgman install generated/beamap-*.hpkg
 set -euo pipefail
 
 top=$(cd "$(dirname "$0")/.." && pwd)
@@ -22,21 +22,27 @@ jam distro
 
 distro="$top/generated/distro-haiku"
 stage="$top/generated/hpkg"
-hpkg="$top/generated/beam-$version-$revision-$arch.hpkg"
+hpkg="$top/generated/beamap-$version-$revision-$arch.hpkg"
 
 rm -rf "$stage" "$hpkg"
 mkdir -p "$stage/apps" "$stage/data/deskbar/menu/Applications"
-cp -a "$distro" "$stage/apps/Beam"
-ln -s ../../../../apps/Beam/Beam "$stage/data/deskbar/menu/Applications/Beam"
+cp -a "$distro" "$stage/apps/Beamap"
+ln -s ../../../../apps/Beamap/Beamap "$stage/data/deskbar/menu/Applications/Beamap"
 
 cat > "$stage/.PackageInfo" <<EOF
-name			beam
+name			beamap
 version			$version-$revision
 architecture	$arch
-summary			"Beam, a mail client with native IMAP support"
-description		"Beam (BEware, Another Mailer) is a mail client for Haiku. It mirrors IMAP accounts locally as regular Haiku mail files and sends mail via SMTP."
+summary			"Beamap, a mail client with native IMAP support"
+description		"Beamap is a mail client for Haiku, forked from Beam (BEware, Another Mailer). It mirrors IMAP accounts locally as regular Haiku mail files and sends mail via SMTP."
 packager		"$(id -un) <$(id -un)@$(hostname)>"
-vendor			"HaikuArchives"
+vendor			"Thomas Lecomte"
+urls			{
+	"https://github.com/thlc/Beamap"
+}
+source-urls		{
+	"https://github.com/thlc/Beamap"
+}
 licenses		{
 	"GNU GPL v2"
 }
@@ -44,8 +50,8 @@ copyrights		{
 	"2000-2026 project beam"
 }
 provides		{
-	beam = $version-$revision
-	app:Beam = $version
+	beamap = $version-$revision
+	app:Beamap = $version
 }
 requires		{
 	haiku

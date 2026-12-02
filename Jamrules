@@ -52,7 +52,7 @@ rule Distro
 actions Distro
 {
 	echo "making distro $(DISTRO_DIR)" ;
-	rm -rf $(DISTRO_DIR)/TestBeam $(DISTRO_DIR)/logs*
+	rm -rf $(DISTRO_DIR)/TestBeam $(DISTRO_DIR)/logs* $(DISTRO_DIR)/Beam $(DISTRO_DIR)/Beam_DeskbarItem
 	mkdir -p $(DISTRO_DIR)/Icons ;
 	cp -a $(TOP)/resources/iconset* $(DISTRO_DIR)/Icons/ ;
 	find $(DISTRO_DIR)/Icons -maxdepth 2 -name CVS -exec rm -r {} \; ;

@@ -1,7 +1,7 @@
 
 resource file_types message;
 
-resource app_signature "application/x-vnd.zooey-beam_deskbar";
+resource app_signature "application/x-vnd.beamap_deskbar";
 
 resource app_version {
 	major  = 1,

@@ -128,7 +128,7 @@ BmPrefsMailReadView::Initialize()
 		"it will be marked as 'read', after a certain delay.\n"
 		"You can enter the delay into this field.");
 	TheBubbleHelper->SetHelp(mSelectNextOnDeleteControl,
-		"If you check this, Beam will automatically select the next mail\n"
+		"If you check this, Beamap will automatically select the next mail\n"
 		"when you delete (trash) a mail.\n"
 		"If you leave this unchecked, no mail will be selected when you\n"
 		"delete the current mail.");
@@ -152,7 +152,7 @@ BmPrefsMailReadView::Initialize()
 		"              Swatch Internet Time. This is a geeky time-base\n"
 		"              measured in .beats (ranging from 0 to 999).");
 	TheBubbleHelper->SetHelp(mShowDecodedLengthControl,
-		"If checked, Beam will display the real (decoded)\n"
+		"If checked, Beamap will display the real (decoded)\n"
 		"length of each attachment, not the encoded length.\n"
 		"Showing the real length takes slightly more time, but\n"
 		"it avoids confusion about file-sizes.");

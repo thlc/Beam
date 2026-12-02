@@ -1,4 +1,10 @@
-# Beam as a native IMAP client: working notes
+# Beamap (Beam as a native IMAP client): working notes
+
+The application is named Beamap (binary, signature `application/x-vnd.beamap`,
+settings `~/config/settings/Beamap`, logs `/var/log/beamap`). Source names
+(`Beam*`, `Bm*`) and on-disk formats (state headers, attributes) keep Beam.
+On first start, `BmRoster::ImportBeamSettings` copies `~/config/settings/Beam`
+(with attributes) when `Beamap` does not exist yet.
 
 Beam is an IMAP + SMTP client. The BeOS Mail Kit dependency and POP3
 (including SMTP-after-POP) were removed. Each IMAP account is mirrored
@@ -18,8 +24,8 @@ BmImapSessionManager (src-bmDaemon/imap) ── one thread per account
    ├─ imap::Session      portable: op replay, sync, IDLE, reconnect
    │    ├─ imap::Connection   portable: commands, literals, capabilities, auth
    │    │    └─ imap::Parser  portable: streaming response parser
-   │    ├─ imap::StateFile    ~/config/settings/Beam/IMAP/<account>.state
-   │    └─ imap::OpQueue      ~/config/settings/Beam/IMAP/<account>.ops
+   │    ├─ imap::StateFile    ~/config/settings/Beamap/IMAP/<account>.state
+   │    └─ imap::OpQueue      ~/config/settings/Beamap/IMAP/<account>.ops
    ├─ BmImapLocalStore   Haiku: mirror under <mailbox>/<account>/
    └─ BmImapClient       Haiku: BmNetEndpoint transport, TLS policy, login
 ```
@@ -117,7 +123,7 @@ folders with the `BM_DESKBAR_GET_MBOX` reply ("excluded") and re-asks every
 30 s.
 
 The session status is shown in the main window title (`BM_IMAP_STATUS`
-messages). Logs are written to `/var/log/beam/IMAP_<account>.log`. Protocol
+messages). Logs are written to `/var/log/beamap/IMAP_<account>.log`. Protocol
 traffic is logged at Recv log level 2, with credentials hidden.
 
 ## Security

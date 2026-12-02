@@ -144,7 +144,7 @@ MarkMailsAs(void* data)
 			if (hasAdvanced) {
 				BmString s(
 					"Some of the selected messages are not new."
-					"\n\nShould Beam mark only the new messages "
+					"\n\nShould Beamap mark only the new messages "
 					"as being read?");
 				BAlert* alert = new BAlert("Set mail status", s.String(), "Cancel",
 					"Set status of all messages", "Set status of new messages only",
@@ -483,7 +483,7 @@ ForwardMails(void* data)
 		// first step, ask user about how to forward multiple messages:
 		BmString s(
 			"You have selected more than one message.\n\n"
-			"Should Beam join the message-bodies into one "
+			"Should Beamap join the message-bodies into one "
 			"single mail and forward that or would you prefer "
 			"to keep the messages separate?");
 		BAlert* alert = new BAlert("Forwarding multiple mails", s.String(), "Cancel",
@@ -539,7 +539,7 @@ ReplyToMails(void* data)
 		// first step, ask user about how to forward multiple messages:
 		BmString s(
 			"You have selected more than one message.\n\n"
-			"Should Beam join the message-bodies into one "
+			"Should Beamap join the message-bodies into one "
 			"single mail and reply to that or would you prefer "
 			"to keep the messages separate?");
 		BAlert* alert = new BAlert("Replying to multiple mails", s.String(), "Keep separate",
@@ -686,9 +686,9 @@ BeamApplication* beamApp = NULL;
 
 static const char* BM_BEEP_EVENT = "New E-mail";
 
-const char* BM_APP_SIG = "application/x-vnd.zooey-beam";
+const char* BM_APP_SIG = "application/x-vnd.beamap";
 const char* BM_TEST_APP_SIG = "application/x-vnd.zooey-testbeam";
-const char* const BM_DeskbarItemName = "Beam_DeskbarItem";
+const char* const BM_DeskbarItemName = "Beamap_DeskbarItem";
 
 const char* const BeamApplication::MSG_MAILREF_VECT = "bm:mrefv";
 const char* const BeamApplication::MSG_STATUS = "bm:status";
@@ -925,7 +925,7 @@ BeamApplication::InstallDeskbarItem()
 			int32 id;
 			appInfo.ref.set_name(BM_DeskbarItemName);
 			if ((res = mDeskbar.AddItem(&appInfo.ref, &id)) != B_OK) {
-				BM_SHOWERR(BmString("Unable to install Beam_DeskbarItem (")
+				BM_SHOWERR(BmString("Unable to install Beamap_DeskbarItem (")
 						   << BM_DeskbarItemName << ").\nError: \n\t" << strerror(res));
 			} else
 				mDeskbarItemIsOurs = true;
@@ -1415,9 +1415,9 @@ void
 BeamApplication::AboutRequested()
 {
 	ImageAboutWindow* aboutWin
-		= new ImageAboutWindow("About Beam", "Beam", TheResources->IconByName("AboutIcon")->bitmap,
-			15, "BEware, Another Mailer\n(c) Oliver Tappe, Berlin, Germany", "",
-			"https://github.com/HaikuArchives/Beam",
+		= new ImageAboutWindow("About Beamap", "Beamap", TheResources->IconByName("AboutIcon")->bitmap,
+			15, "BEware, Another Mailer\n(c) Oliver Tappe, Berlin, Germany\n\nBeamap fork by Thomas Lecomte,\nwith the help of Claude Opus", "",
+			"https://github.com/thlc/Beamap",
 			"\n\n\n\n\n\n\nBeam makes use of the following Software:\n\
 \n\
 	Libiconv, by Bruno Haible\n\

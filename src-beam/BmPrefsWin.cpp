@@ -90,7 +90,7 @@ BmPrefsWin::CreateInstance()
 		-
 \*------------------------------------------------------------------------------*/
 BmPrefsWin::BmPrefsWin()
-	: inherited("PrefsWin", BRect(50, 50, 849, 449), "Beam Preferences", B_FLOATING_WINDOW_LOOK,
+	: inherited("PrefsWin", BRect(50, 50, 849, 449), "Beamap Preferences", B_FLOATING_WINDOW_LOOK,
 		  B_NORMAL_WINDOW_FEEL, B_ASYNCHRONOUS_CONTROLS),
 	  mPrefsListView(NULL),
 	  mPrefsViewContainer(NULL),

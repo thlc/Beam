@@ -13,7 +13,7 @@ resource app_version {
 	long_info = "BEware, another mailer!"
 };
 
-resource app_signature "application/x-vnd.zooey-beam";
+resource app_signature "application/x-vnd.beamap";
 
 resource file_types message {
 	"types" = "text/x-email",

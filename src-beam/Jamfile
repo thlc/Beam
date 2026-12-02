@@ -66,7 +66,7 @@ StaticLibrary beamInParts.a :
 MakeLocate beamInParts.a : [ FDirName $(OBJECTS_DIR) lib ] ;
 
 # <pe-src>
-Application Beam : 
+Application Beamap : 
 	Beam.cpp
 	: 	
 		beamInParts.a
@@ -82,10 +82,10 @@ Application Beam :
 ResComp BmIcons.rsrc : BmIcons.rdef ;
 ResComp BmAppResources.rsrc	: BmAppResources.rdef ;
 
-XRes Beam 
+XRes Beamap 
 	: 
 		BmIcons.rsrc 
 		BmAppResources.rsrc
 	;
 
-MimeSet Beam ;
+MimeSet Beamap ;

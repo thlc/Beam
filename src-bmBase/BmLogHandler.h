@@ -213,7 +213,7 @@ IMPEXPBMBASE void ShowAlertWithType(const BmString& text, alert_type type);
 		}                                       \
 	} while (0)
 #define BM_LOG_FINISH(name) BmLogHandler::FinishLog(name)
-#define BM_LOGNAME "Beam"
+#define BM_LOGNAME "Beamap"
 #define BM_SHOWERR(msg)                              \
 	do {                                             \
 		if (TheLogHandler) {                         \

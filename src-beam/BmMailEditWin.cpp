@@ -1192,7 +1192,7 @@ BmMailEditWin::CreateMenu()
 	menu->AddSeparatorItem();
 	menu->AddItem(CreateMenuItem("Close", B_QUIT_REQUESTED));
 	menu->AddSeparatorItem();
-	AddItemToMenu(menu, CreateMenuItem("Quit Beam", B_QUIT_REQUESTED), beamApp);
+	AddItemToMenu(menu, CreateMenuItem("Quit Beamap", B_QUIT_REQUESTED), beamApp);
 	menubar->AddItem(menu);
 
 	// Edit

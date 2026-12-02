@@ -179,32 +179,32 @@ BmPrefsMailConstrView::Initialize()
 
 	TheBubbleHelper->SetHelp(mMaxLineLenControl,
 		"Here you can enter the maximum number of characters\n"
-		"per line Beam should allow in the mail text.\n"
+		"per line Beamap should allow in the mail text.\n"
 		"This corresponds to the right margin in the mail editor.");
 	TheBubbleHelper->SetHelp(mQuotingStringControl,
 		"Here you can enter the string used for quoting.\n"
 		"This string will be prepended to every quoted line.");
 	TheBubbleHelper->SetHelp(mQuoteFormattingControl,
-		"This menu controls the way Beam formats quoted lines\n"
+		"This menu controls the way Beamap formats quoted lines\n"
 		"of a reply/forward.\n\n"
 		"Simple:\n"
-		"	Beam will simply prepend the quote-string to every line.\n"
+		"	Beamap will simply prepend the quote-string to every line.\n"
 		"	Lines that exceed the maximum line length will be wrapped,\n"
 		"	resulting in a very short line. This sooner or later causes\n"
 		"	ugly mails with a comb-like layout (alternating long and\n"
 		"	short lines).\n"
 		"Push margin:\n"
-		"	In this mode, Beam will push the right margin of a reply/forward\n"
+		"	In this mode, Beamap will push the right margin of a reply/forward\n"
 		"	just as needed. The original formatting of the mail stays intact,\n"
 		"	but the mail may exceed 80 chars per line (which will annoy\n"
 		"	recipients using terminal-based mailers).\n"
 		"Auto wrap:\n"
-		"	This will cause Beam to automatically rewrap blocks of quoted \n"
+		"	This will cause Beamap to automatically rewrap blocks of quoted \n"
 		"	lines in a way that tries to keep the paragraph structure of the\n"
 		"	original mail intact.\n\n"
 		"'Auto wrap' usually gives the best results for normal text,\n"
 		"but since it can lead to unwanted wrapping of structured text\n"
-		"(e.g. code), Beam uses 'Push margin' by default.");
+		"(e.g. code), Beamap uses 'Push margin' by default.");
 	TheBubbleHelper->SetHelp(mForwardIntroStrControl,
 		"Here you can enter a string that will\n"
 		"appear at the top of every forwarded mail.\n"
@@ -217,7 +217,7 @@ BmPrefsMailConstrView::Initialize()
 		"	%t  -  expands to the time.");
 	TheBubbleHelper->SetHelp(mForwardSubjectStrControl,
 		"Here you can influence the subject-string \n"
-		"Beam generates for a forwarded mail.\n"
+		"Beamap generates for a forwarded mail.\n"
 		"The following macros are supported:\n"
 		"	%s  -  expands to the original mail's subject.");
 	TheBubbleHelper->SetHelp(mReplyIntroStrControl,
@@ -238,16 +238,16 @@ BmPrefsMailConstrView::Initialize()
 		"achieve something like: 'On ... you wrote'.");
 	TheBubbleHelper->SetHelp(mReplySubjectStrControl,
 		"Here you can influence the subject-string \n"
-		"Beam generates for a reply.\n"
+		"Beamap generates for a reply.\n"
 		"The following macros are supported:\n"
 		"	%s  -  expands to the original mail's subject.");
 	TheBubbleHelper->SetHelp(mDefaultCharsetControl,
-		"Here you can select the charset-encoding Beam should use by default.");
+		"Here you can select the charset-encoding Beamap should use by default.");
 	TheBubbleHelper->SetHelp(mUsedCharsetsControl,
 		"Here you can select the charsets you are frequently using.\n"
 		"These will then be shown in the first level of every charset-menu.");
 	TheBubbleHelper->SetHelp(mHardWrapControl,
-		"Checking this causes Beam to hard-wrap the mailtext at the given\n"
+		"Checking this causes Beamap to hard-wrap the mailtext at the given\n"
 		"right margin. This means that the mail will be sent exactly as you \n"
 		"see it on screen, so that every other mail program will be able to\n"
 		"correctly display this mail.\n"
@@ -259,12 +259,12 @@ BmPrefsMailConstrView::Initialize()
 		"is able to handle long lines nicely (most modern mailers do, but some\n"
 		"mailing-list software does not).");
 	TheBubbleHelper->SetHelp(mLookInPeopleFolderControl,
-		"If checked, Beam will only deal with people files that\n"
+		"If checked, Beamap will only deal with people files that\n"
 		"live in the people folder.\n"
-		"If unchecked, Beam will accept people files outside of this\n"
+		"If unchecked, Beamap will accept people files outside of this\n"
 		"folder, too.");
 	TheBubbleHelper->SetHelp(mAddNameToPeopleControl,
-		"If checked, Beam will not only use people's mail addresses when\n"
+		"If checked, Beamap will not only use people's mail addresses when\n"
 		"sending a mail to them, but the people's names will be added, too.\n"
 		"Assuming name 'Polly Jean Harvey' with address 'pjharvey@test.org',\n"
 		"you get:\n"
@@ -536,7 +536,7 @@ BmPrefsMailConstrView::MessageReceived(BMessage* msg)
 						mPeopleFolderButton->SetLabel(PeopleFolderButtonLabel().String());
 						NoticeChange();
 						BAlert* alert = new BAlert("People folder",
-							"Done, Beam will use the new people folder after a "
+							"Done, Beamap will use the new people folder after a "
 							"restart",
 							"OK", NULL, NULL, B_WIDTH_AS_USUAL, B_INFO_ALERT);
 						alert->Go();

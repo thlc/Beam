@@ -2109,7 +2109,7 @@ BmSpamFilterPrefs::Initialize()
 		"to be auto-learned.\n"
 		"[Hint: the suggested default value is 17]");
 	TheBubbleHelper->SetHelp(mProtectKnownAddrsControl,
-		"Checking this will stop Beam from ever marking any mail as\n"
+		"Checking this will stop Beamap from ever marking any mail as\n"
 		"SPAM if it comes from a known address (i.e. any address that\n"
 		"exists in a people file or that we have sent mail to in the past).");
 	TheBubbleHelper->SetHelp(mStopProcessingControl,
@@ -2314,7 +2314,7 @@ BmSpamFilterPrefs::MessageReceived(BMessage* msg)
 			if (msg->FindInt32("which", &buttonPressed) != B_OK) {
 				// first step, ask user about it:
 				BmString s(
-					"Beam will search for (up to 1000) SPAM/TOFU mails\n"
+					"Beamap will search for (up to 1000) SPAM/TOFU mails\n"
 					"and automatically train the SPAM-filter with these\n"
 					"mails.\n\n"
 					"In order for this to work, the SPAM-mails should\n"
@@ -2358,7 +2358,7 @@ BmSpamFilterPrefs::StartSpamometer(void* data)
 		spamometer << "/tools/SpamOMeter --dehtml --keep-atags"
 				   << " --rst=" << filterAddon->D.mSpamThreshold
 				   << " --rtt=" << filterAddon->D.mTofuThreshold << " --do-training";
-		BmString trainCmd("Terminal -t \"Beam SPAM-filter training session\"");
+		BmString trainCmd("Terminal -t \"Beamap SPAM-filter training session\"");
 		trainCmd << " /bin/sh -c '" << spamometer << ";"
 				 << " read -p \"press <Return> to close window\"'";
 		system(trainCmd.String());
@@ -2377,7 +2377,7 @@ BmSpamFilterPrefs::StartSpamometer(void* data)
 			b << "Cool!";
 		} else {
 			if (result == "too few")
-				s << "The training could not be done, because Beam\n"
+				s << "The training could not be done, because Beamap\n"
 				  << "could not find enough SPAM- & TOFU-mails for the\n"
 				  << "training (at least 10 of each are required!).";
 			else {
