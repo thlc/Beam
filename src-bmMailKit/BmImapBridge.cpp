@@ -131,3 +131,40 @@ BmImapFileSentMail(BmMail* mail)
 	TheImapBridge->QueueAppend(account, mailbox, ref->NodeRef(), BM_IMAP_FLAG_SEEN,
 		mail->GetFieldVal(BM_FIELD_MESSAGE_ID));
 }
+
+bool
+BmImapSpamToJunk(BmMail* mail, BmString& folderName, BmImapJunkMove& move)
+{
+	move = BmImapJunkMove();
+	if (!mail || !TheImapBridge || !TheRecvAccountList)
+		return false;
+	BmString account = mail->AccountName();
+	BmRef<BmListModelItem> accItem = TheRecvAccountList->FindItemByKey(account);
+	if (!dynamic_cast<BmImapAccount*>(accItem.Get()))
+		return false;
+	uint32 uidValidity, uid;
+	if (!mail->ImapFolder().Length() || !BmParseImapUid(mail->ImapUID(), uidValidity, uid))
+		return false;
+	BmString junk;
+	BmString path = BmImapSpecialFolder(account, "\\Junk", junk);
+	if (!path.Length())
+		return false;
+	folderName = path;
+	if (junk == mail->ImapFolder())
+		return false;
+	move.account = account;
+	move.fromMailbox = mail->ImapFolder();
+	move.uidValidity = uidValidity;
+	move.uid = uid;
+	move.toMailbox = junk;
+	move.messageId = mail->GetFieldVal(BM_FIELD_MESSAGE_ID);
+	return true;
+}
+
+void
+BmImapQueueJunkMove(const BmImapJunkMove& move)
+{
+	if (TheImapBridge && move.uid)
+		TheImapBridge->QueueMove(move.account, move.fromMailbox, move.uidValidity, move.uid,
+			move.toMailbox, move.messageId);
+}

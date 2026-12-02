@@ -79,6 +79,8 @@ public:
 	virtual std::vector<MailboxEntry> Mailboxes(const BmString& account) = 0;
 	// wire name of the account's mailbox with that special use, empty if none
 	virtual BmString SpecialMailbox(const BmString& account, const char* specialUse) = 0;
+	// the same, ignoring the account's own choice (BmImapAccount::ServerFolder)
+	virtual BmString AutoSpecialMailbox(const BmString& account, const char* specialUse) = 0;
 	virtual BmString StatusText(const BmString& account) = 0;
 	// sub-path (relative to the mailbox root) of a mailbox's local mirror
 	virtual BmString LocalFolderFor(const BmString& account, const BmString& mailbox) = 0;
@@ -105,6 +107,24 @@ IMPEXPBMMAILKIT BmString BmImapSpecialFolder(
 	const BmString& account, const char* specialUse, BmString& mailbox);
 // files a successfully sent mail into the IMAP Sent mailbox of its identity
 IMPEXPBMMAILKIT void BmImapFileSentMail(BmMail* mail);
+
+// Filing a mail from an IMAP account as spam: it goes into the account's
+// Junk mailbox instead of the local spam folder.
+struct BmImapJunkMove {
+	BmImapJunkMove() : uidValidity(0), uid(0) {}
+	BmString account;
+	BmString fromMailbox;
+	uint32 uidValidity;
+	uint32 uid;
+	BmString toMailbox;
+	BmString messageId;
+};
+// replaces folderName (the local spam folder) by the sub-path of the Junk
+// mirror and fills move; false (nothing changed) if the mail is not on a
+// server or its account has no Junk mailbox
+IMPEXPBMMAILKIT bool BmImapSpamToJunk(BmMail* mail, BmString& folderName, BmImapJunkMove& move);
+// to be called once the mail has been moved locally
+IMPEXPBMMAILKIT void BmImapQueueJunkMove(const BmImapJunkMove& move);
 
 // directory attributes marking a local folder as an IMAP mailbox mirror
 extern IMPEXPBMMAILKIT const char* BM_FOLDER_ATTR_IMAP_ACCOUNT;

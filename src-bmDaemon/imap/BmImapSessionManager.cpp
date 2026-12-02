@@ -569,29 +569,63 @@ BmImapSessionManager::Mailboxes(const BmString& account)
 	return out;
 }
 
+static BmString
+LastComponent(const BmImapBridge::MailboxEntry& box)
+{
+	if (!box.delimiter)
+		return box.name;
+	int32 pos = box.name.FindLast(box.delimiter);
+	return pos < 0 ? box.name : BmString(box.name.String() + pos + 1);
+}
+
 BmString
-BmImapSessionManager::SpecialMailbox(const BmString& account, const char* specialUse)
+BmImapSessionManager::AutoSpecialMailbox(const BmString& account, const char* specialUse)
 {
 	std::vector<MailboxEntry> boxes = Mailboxes(account);
 	for (size_t i = 0; i < boxes.size(); ++i) {
-		if (boxes[i].specialUse.ICompare(specialUse) == 0)
+		if (boxes[i].selectable && boxes[i].specialUse.ICompare(specialUse) == 0)
 			return boxes[i].wireName;
 	}
-	// servers without SPECIAL-USE: fall back to common names
+	// servers without SPECIAL-USE: fall back to common names, top level first
 	const char* fallbacks[][4] = {{"\\Trash", "Trash", "Deleted Items", "Deleted Messages"},
 		{"\\Sent", "Sent", "Sent Items", "Sent Messages"}, {"\\Drafts", "Drafts", "Draft", "Drafts"},
 		{"\\Junk", "Junk", "Spam", "Junk E-mail"}, {"\\Archive", "Archive", "Archives", "Archive"}};
 	for (size_t f = 0; f < sizeof(fallbacks) / sizeof(fallbacks[0]); ++f) {
 		if (BmString(fallbacks[f][0]).ICompare(specialUse) != 0)
 			continue;
-		for (int n = 1; n < 4; ++n) {
-			for (size_t i = 0; i < boxes.size(); ++i) {
-				if (boxes[i].name.ICompare(fallbacks[f][n]) == 0)
-					return boxes[i].wireName;
+		for (int pass = 0; pass < 2; ++pass) {
+			for (int n = 1; n < 4; ++n) {
+				for (size_t i = 0; i < boxes.size(); ++i) {
+					if (!boxes[i].selectable)
+						continue;
+					const BmString& name = pass == 0 ? boxes[i].name : LastComponent(boxes[i]);
+					if (name.ICompare(fallbacks[f][n]) == 0)
+						return boxes[i].wireName;
+				}
 			}
 		}
 	}
 	return BmString();
+}
+
+BmString
+BmImapSessionManager::SpecialMailbox(const BmString& account, const char* specialUse)
+{
+	BmString chosen;
+	if (TheRecvAccountList) {
+		BmRef<BmListModelItem> item = TheRecvAccountList->FindItemByKey(account);
+		BmImapAccount* acc = dynamic_cast<BmImapAccount*>(item.Get());
+		if (acc)
+			chosen = acc->ServerFolder(specialUse);
+	}
+	if (chosen.Length()) {
+		std::vector<MailboxEntry> boxes = Mailboxes(account);
+		for (size_t i = 0; i < boxes.size(); ++i) {
+			if (boxes[i].wireName == chosen && boxes[i].selectable)
+				return chosen;
+		}
+	}
+	return AutoSpecialMailbox(account, specialUse);
 }
 
 BmString

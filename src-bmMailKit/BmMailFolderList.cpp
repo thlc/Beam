@@ -13,12 +13,19 @@
 #include <NodeInfo.h>
 #include <Path.h>
 
+#include <atomic>
+#include <set>
+#include <thread>
+
 #include "BmBasics.h"
+#include "BmImapAccount.h"
+#include "BmImapBridge.h"
 #include "BmLogHandler.h"
 #include "BmMailFolderList.h"
 #include "BmMailMonitor.h"
 #include "BmMailRef.h"
 #include "BmPrefs.h"
+#include "BmRecvAccount.h"
 #include "BmRosterBase.h"
 #include "BmStorageUtil.h"
 #include "BmUtil.h"
@@ -106,6 +113,83 @@ BmMailFolderList::AddMailFolder(entry_ref& eref, int64 node, BmMailFolder* paren
 	BmMailFolder* newFolder = new BmMailFolder(this, eref, node, parent, mtime);
 	AddItemToList(newFolder, parent);
 	return newFolder;
+}
+
+static void
+ApplyCountExclusions(BmMailFolder* folder, const std::set<BmMailFolder*>& excluded)
+{
+	for (BmModelItemMap::const_iterator iter = folder->begin(); iter != folder->end(); ++iter) {
+		BmMailFolder* subFolder = dynamic_cast<BmMailFolder*>(iter->second.Get());
+		if (subFolder) {
+			subFolder->SetExcludedFromCounts(excluded.count(subFolder) > 0);
+			ApplyCountExclusions(subFolder, excluded);
+		}
+	}
+}
+
+void
+BmMailFolderList::UpdateCountExclusions()
+{
+	std::vector<BmString> subPaths(1, BmMailFolder::SPAM_FOLDER_NAME);
+	if (TheImapBridge && TheRecvAccountList) {
+		std::vector<BmString> accounts;
+		{
+			BmAutolockCheckGlobal lock(TheRecvAccountList->ModelLocker());
+			if (!lock.IsLocked())
+				return;
+			for (BmModelItemMap::const_iterator it = TheRecvAccountList->begin();
+				 it != TheRecvAccountList->end(); ++it) {
+				if (dynamic_cast<BmImapAccount*>(it->second.Get()))
+					accounts.push_back(it->second->Key());
+			}
+		}
+		const char* uses[] = {"\\Trash", "\\Junk"};
+		for (size_t a = 0; a < accounts.size(); ++a) {
+			for (int u = 0; u < 2; ++u) {
+				BmString wire = TheImapBridge->SpecialMailbox(accounts[a], uses[u]);
+				BmString path
+					= wire.Length() ? TheImapBridge->LocalFolderFor(accounts[a], wire) : BmString();
+				if (path.Length())
+					subPaths.push_back(path);
+			}
+		}
+	}
+	BmAutolockCheckGlobal lock(mModelLocker);
+	if (!lock.IsLocked() || !mTopFolder)
+		return;
+	std::set<BmMailFolder*> excluded;
+	for (size_t i = 0; i < subPaths.size(); ++i) {
+		BmRef<BmMailFolder> folder = FindMailFolderBySubPath(subPaths[i]);
+		if (folder)
+			excluded.insert(folder.Get());
+	}
+	ApplyCountExclusions(mTopFolder.Get(), excluded);
+	mCountExclusions = subPaths;
+}
+
+void
+BmMailFolderList::UpdateCountExclusionsAsync()
+{
+	static std::atomic<int> pending(0);
+	if (pending.fetch_add(1) > 0)
+		return;
+	BmRef<BmMailFolderList> self(this);
+	std::thread([self]() {
+		for (;;) {
+			self->UpdateCountExclusions();
+			int expected = 1;
+			if (pending.compare_exchange_strong(expected, 0))
+				break;
+			pending = 1;
+		}
+	}).detach();
+}
+
+std::vector<BmString>
+BmMailFolderList::CountExclusions()
+{
+	BmAutolockCheckGlobal lock(mModelLocker);
+	return lock.IsLocked() ? mCountExclusions : std::vector<BmString>();
 }
 
 /*------------------------------------------------------------------------------*\

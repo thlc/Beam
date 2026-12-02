@@ -46,8 +46,11 @@ public:
 	void BumpSpecialMailCountForSubfolders(int32 offset = 1);
 	bool HasSpecialMail() const
 	{
-		return mSpecialMailRefSet.size() > 0 || mSpecialMailCountForSubfolders > 0;
+		return SpecialMailCount() > 0 || mSpecialMailCountForSubfolders > 0;
 	}
+	// Trash and spam folders: their new mails are not counted
+	void SetExcludedFromCounts(bool excluded);
+	inline bool ExcludedFromCounts() const { return mExcludedFromCounts; }
 	bool HasSpecialMailInSubfolders() const { return mSpecialMailCountForSubfolders > 0; }
 	bool CheckIfModifiedSinceLastTime();
 	bool CheckIfModifiedSince(time_t when, time_t* storeNewModTime = NULL);
@@ -73,7 +76,10 @@ public:
 	inline const entry_ref& EntryRef() const { return mEntryRef; }
 	inline const entry_ref* EntryRefPtr() const { return &mEntryRef; }
 	inline const node_ref& NodeRef() const { return mNodeRef; }
-	inline const size_t SpecialMailCount() const { return mSpecialMailRefSet.size(); }
+	inline const size_t SpecialMailCount() const
+	{
+		return mExcludedFromCounts ? 0 : mSpecialMailRefSet.size();
+	}
 	inline const int32 SpecialMailCountForSubfolders() const
 	{
 		return mSpecialMailCountForSubfolders;
@@ -143,6 +149,7 @@ protected:
 	// the following members will NOT be archived at all:
 	SpecialMailRefSet mSpecialMailRefSet;
 	int32 mSpecialMailCountForSubfolders;
+	bool mExcludedFromCounts;
 	BmString mName;
 
 	static BLocker nRefListLocker;

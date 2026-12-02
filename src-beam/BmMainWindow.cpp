@@ -374,7 +374,11 @@ BmMainWindow::MessageReceived(BMessage* msg)
 				// show the state of the IMAP sessions in the title bar
 				static std::map<BmString, BmString> states;
 				BmString account = msg->FindString("bm:account");
-				if (msg->FindInt32("bm:state") == imap::Session::STOPPED)
+				int32 state = msg->FindInt32("bm:state");
+				if (state == imap::Session::IDLE || state == imap::Session::WAITING)
+					// the server's special-use folders are known now
+					TheMailFolderList->UpdateCountExclusionsAsync();
+				if (state == imap::Session::STOPPED)
 					states.erase(account);
 				else
 					states[account] = msg->FindString("bm:text");

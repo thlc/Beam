@@ -99,6 +99,22 @@ BmImapSessionManager (src-bmDaemon/imap) ── one thread per account
 | send | `BmMailEditWin::SendMail` (draft copy), `BmSmtp::StateSendMails` → `BmImapFileSentMail` | EXPUNGE draft copy, move file to Sent mirror, APPEND \Seen |
 | Check button / interval | `BmRecvAccountList::CheckMailFor` → `SyncNow` | full sync |
 | prefs save | `BmPrefsRecvMailView::SaveData` → `AccountsChanged` | restart changed sessions; renamed accounts migrate mirror + state |
+| spam (Spam button / filter) | `BmMailFilter::Execute` → `BmImapSpamToJunk` | IMAP mails go to the account's Junk mirror instead of local `spam`, MOVE |
+
+Server folders: `BmImapSessionManager::SpecialMailbox(account, use)` returns
+the account's own choice (`BmImapAccount::ServerFolder`, prefs "Server
+folders": Trash, Drafts, Sent, Spam) if that mailbox is still listed, else
+`AutoSpecialMailbox`: the SPECIAL-USE flag, then common names, full name
+first, then last hierarchy component (`INBOX.Trash`). Changing them does not
+restart the session.
+
+New-mail counts: `BmMailFolderList::UpdateCountExclusions` marks the local
+`spam` folder and each IMAP account's Trash and Junk mirrors
+(`BmMailFolder::SetExcludedFromCounts`): their new mails are not shown,
+not bold, not added to parents. Run after the sessions start, on every
+connected/idle status and on prefs save. The Deskbar item gets the same
+folders with the `BM_DESKBAR_GET_MBOX` reply ("excluded") and re-asks every
+30 s.
 
 The session status is shown in the main window title (`BM_IMAP_STATUS`
 messages). Logs are written to `/var/log/beam/IMAP_<account>.log`. Protocol

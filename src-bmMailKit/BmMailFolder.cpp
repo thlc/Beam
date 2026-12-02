@@ -74,6 +74,7 @@ BmMailFolder::BmMailFolder(
 	  mRefListStateInfoConnectedToParent(true),
 	  mMailRefList(NULL),
 	  mSpecialMailCountForSubfolders(0),
+	  mExcludedFromCounts(false),
 	  mName(eref.name)
 {
 	mNodeRef.node = node;
@@ -90,6 +91,7 @@ BmMailFolder::BmMailFolder(BMessage* archive, BmMailFolderList* model, BmMailFol
 	  mMailRefList(NULL),
 	  mRefListStateInfoConnectedToParent(true),
 	  mSpecialMailCountForSubfolders(0),
+	  mExcludedFromCounts(false),
 	  mMailCount(-1)
 {
 	try {
@@ -275,7 +277,7 @@ BmMailFolder::AddSpecialFlagForMailRef(const BmString& key)
 	int32 oldCount = (int32)mSpecialMailRefSet.size();
 	mSpecialMailRefSet.insert(key);
 	int32 offset = (int32)mSpecialMailRefSet.size() - oldCount;
-	if (offset) {
+	if (offset && !mExcludedFromCounts) {
 		BmUpdFlags upd = UPD_SPECIAL_COUNT;
 		if (!oldCount)
 			// new mail status has changed (was 0 before)
@@ -297,7 +299,7 @@ BmMailFolder::RemoveSpecialFlagForMailRef(const BmString& key)
 	int32 oldCount = (int32)mSpecialMailRefSet.size();
 	mSpecialMailRefSet.erase(key);
 	int32 offset = (int32)mSpecialMailRefSet.size() - oldCount;
-	if (offset) {
+	if (offset && !mExcludedFromCounts) {
 		BmUpdFlags upd = UPD_SPECIAL_COUNT;
 		if (oldCount > 0 && mSpecialMailRefSet.empty())
 			// new mail status has changed (is 0 now)
@@ -307,6 +309,21 @@ BmMailFolder::RemoveSpecialFlagForMailRef(const BmString& key)
 		if (parent)
 			parent->BumpSpecialMailCountForSubfolders(offset);
 	}
+}
+
+void
+BmMailFolder::SetExcludedFromCounts(bool excluded)
+{
+	if (mExcludedFromCounts == excluded)
+		return;
+	mExcludedFromCounts = excluded;
+	int32 count = (int32)mSpecialMailRefSet.size();
+	if (!count)
+		return;
+	TheMailFolderList->TellModelItemUpdated(this, UPD_SPECIAL_COUNT | UPD_HAVE_SPECIAL_STATUS);
+	BmRef<BmMailFolder> parent(dynamic_cast<BmMailFolder*>(Parent().Get()));
+	if (parent)
+		parent->BumpSpecialMailCountForSubfolders(excluded ? -count : count);
 }
 
 /*------------------------------------------------------------------------------*\

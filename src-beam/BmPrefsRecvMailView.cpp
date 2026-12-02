@@ -5,6 +5,8 @@
  * Authors:
  *		Oliver Tappe <beam@hirschkaefer.de>
  */
+#include <algorithm>
+
 #include <Alert.h>
 #include <FilePanel.h>
 #include <MenuItem.h>
@@ -195,6 +197,9 @@ BmRecvAccView::MessageReceived(BMessage* msg)
 	()
 		-
 \*------------------------------------------------------------------------------*/
+static const char* const MSG_SERVER_FOLDER_INDEX = "bm:index";
+static const char* const MSG_SERVER_FOLDER_WIRE = "bm:wire";
+
 BmPrefsRecvMailView::BmPrefsRecvMailView()
 	: inherited("Receiving mail accounts (IMAP)"),
 	  mClientCertPanel(NULL)
@@ -264,6 +269,13 @@ BmPrefsRecvMailView::BmPrefsRecvMailView()
 						mStorePwdControl = new BmCheckControl("Store password on disk (UNSAFE!)",
 							new BMessage(BM_PWD_STORED_CHANGED), this),
 						0)),
+				new MBorder(M_LABELED_BORDER, 10, (char*)"Server folders",
+					new VGroup(
+						mServerFolderControls[0] = new BmMenuControl("Trash:", new BPopUpMenu("")),
+						mServerFolderControls[1] = new BmMenuControl("Drafts:", new BPopUpMenu("")),
+						mServerFolderControls[2] = new BmMenuControl("Sent:", new BPopUpMenu("")),
+						mServerFolderControls[3] = new BmMenuControl("Spam:", new BPopUpMenu("")),
+						0)),
 				new Space(), 0),
 			0),
 		0);
@@ -274,6 +286,9 @@ BmPrefsRecvMailView::BmPrefsRecvMailView()
 	BmDividable::DivideSame(mAccountControl, mLoginControl, mClientCertControl, mServerControl,
 		mEncryptionControl, mAuthControl, mHomeFolderControl, mFilterChainControl,
 		mAcceptedCertControl, NULL);
+
+	BmDividable::DivideSame(mServerFolderControls[0], mServerFolderControls[1],
+		mServerFolderControls[2], mServerFolderControls[3], NULL);
 
 	mPortControl->SetDivider(15);
 	mPortControl->ct_mpm.weight = 0.4f;
@@ -311,6 +326,8 @@ BmPrefsRecvMailView::~BmPrefsRecvMailView()
 	TheBubbleHelper->SetHelp(mSelectClientCertButton, NULL);
 	TheBubbleHelper->SetHelp(mAcceptedCertControl, NULL);
 	TheBubbleHelper->SetHelp(mClearAcceptedCertButton, NULL);
+	for (int i = 0; i < SERVER_FOLDER_COUNT; ++i)
+		TheBubbleHelper->SetHelp(mServerFolderControls[i], NULL);
 }
 
 /*------------------------------------------------------------------------------*\
@@ -410,6 +427,13 @@ BmPrefsRecvMailView::Initialize()
 	TheBubbleHelper->SetHelp(mFilterChainControl,
 		"Here you can select the filter chain to be used \n"
 		"for every mail received through this account.");
+	for (int i = 0; i < SERVER_FOLDER_COUNT; ++i) {
+		TheBubbleHelper->SetHelp(mServerFolderControls[i],
+			"The folder on the server that Beam uses for this purpose.\n"
+			"'Automatic' uses the folder the server marks for it,\n"
+			"or else the one with the usual name.\n"
+			"The list is known once the account has connected.");
+	}
 	TheBubbleHelper->SetHelp(mCheckAndSuggestButton,
 		"When you click here, Beam will connect to the server,\n"
 		"check which authentication types it supports and select\n"
@@ -501,6 +525,7 @@ void
 BmPrefsRecvMailView::SaveData()
 {
 	TheRecvAccountList->Store();
+	TheMailFolderList->UpdateCountExclusionsAsync();
 	if (TheImapBridge)
 		TheImapBridge->AccountsChanged();
 }
@@ -643,6 +668,19 @@ BmPrefsRecvMailView::MessageReceived(BMessage* msg)
 					ui_color(B_PANEL_TEXT_COLOR), val ? B_NO_TINT : B_DISABLED_MARK_TINT));
 				mMinutesLabel->Invalidate();
 				NoticeChange();
+				break;
+			}
+			case BM_SERVER_FOLDER_SELECTED:
+			{
+				BmImapAccount* imapAcc = dynamic_cast<BmImapAccount*>(mCurrAcc.Get());
+				int32 index;
+				const char* wireName;
+				if (imapAcc && msg->FindInt32(MSG_SERVER_FOLDER_INDEX, &index) == B_OK
+					&& msg->FindString(MSG_SERVER_FOLDER_WIRE, &wireName) == B_OK
+					&& index >= 0 && index < SERVER_FOLDER_COUNT) {
+					imapAcc->ServerFolder(BmImapAccount::nServerFolderUses[index], wireName);
+					NoticeChange();
+				}
 				break;
 			}
 			case BM_USE_IDLE_CHANGED:
@@ -985,5 +1023,74 @@ BmPrefsRecvMailView::ShowAccount(int32 selection)
 		} else
 			mCurrAcc = NULL;
 	}
+	ShowServerFolders();
 	mMinutesLabel->Invalidate();
+}
+
+/*------------------------------------------------------------------------------*	ShowServerFolders()
+		-	fills the server folder menus from the account's last known
+			mailbox list (empty until the account has connected once)
+\*------------------------------------------------------------------------------*/
+void
+BmPrefsRecvMailView::ShowServerFolders()
+{
+	BmImapAccount* imapAcc = dynamic_cast<BmImapAccount*>(mCurrAcc.Get());
+	std::vector<BmImapBridge::MailboxEntry> boxes;
+	if (imapAcc && TheImapBridge) {
+		// only mirrored mailboxes can be used, INBOX first
+		std::vector<BmImapBridge::MailboxEntry> all = TheImapBridge->Mailboxes(imapAcc->Name());
+		for (size_t b = 0; b < all.size(); ++b) {
+			if (all[b].selectable && all[b].subscribed)
+				boxes.push_back(all[b]);
+		}
+		std::sort(boxes.begin(), boxes.end(),
+			[](const BmImapBridge::MailboxEntry& a, const BmImapBridge::MailboxEntry& b) {
+				bool aInbox = a.wireName == "INBOX", bInbox = b.wireName == "INBOX";
+				if (aInbox != bInbox)
+					return aInbox;
+				return a.name.ICompare(b.name) < 0;
+			});
+	}
+	for (int i = 0; i < SERVER_FOLDER_COUNT; ++i) {
+		BmMenuControl* control = mServerFolderControls[i];
+		const char* use = BmImapAccount::nServerFolderUses[i];
+		control->MakeEmpty();
+		if (!imapAcc) {
+			control->ClearMark();
+			control->SetEnabled(false);
+			continue;
+		}
+		BmString autoWire = TheImapBridge
+								? TheImapBridge->AutoSpecialMailbox(imapAcc->Name(), use)
+								: BmString();
+		BmString autoLabel("Automatic");
+		BmString chosen = imapAcc->ServerFolder(use);
+		BmString markLabel;
+		for (size_t b = 0; b < boxes.size(); ++b) {
+			if (boxes[b].wireName == autoWire)
+				autoLabel << " (" << boxes[b].name << ")";
+		}
+		if (autoWire.Length() == 0)
+			autoLabel << " (none found)";
+		BMessage* msg = new BMessage(BM_SERVER_FOLDER_SELECTED);
+		msg->AddInt32(MSG_SERVER_FOLDER_INDEX, i);
+		msg->AddString(MSG_SERVER_FOLDER_WIRE, "");
+		AddItemToMenu(control->Menu(), new BMenuItem(autoLabel.String(), msg), this);
+		markLabel = autoLabel;
+		bool separated = false;
+		for (size_t b = 0; b < boxes.size(); ++b) {
+			if (!separated) {
+				control->Menu()->AddSeparatorItem();
+				separated = true;
+			}
+			msg = new BMessage(BM_SERVER_FOLDER_SELECTED);
+			msg->AddInt32(MSG_SERVER_FOLDER_INDEX, i);
+			msg->AddString(MSG_SERVER_FOLDER_WIRE, boxes[b].wireName.String());
+			AddItemToMenu(control->Menu(), new BMenuItem(boxes[b].name.String(), msg), this);
+			if (chosen.Length() && boxes[b].wireName == chosen)
+				markLabel = boxes[b].name;
+		}
+		control->MarkItem(markLabel.String());
+		control->SetEnabled(!boxes.empty());
+	}
 }

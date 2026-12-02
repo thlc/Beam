@@ -880,6 +880,7 @@ BeamApplication::Run()
 				snooze(100 * 1000);
 			}
 			TheImapSessionManager->StartAll();
+			TheMailFolderList->UpdateCountExclusions();
 		}).detach();
 
 		tid = inherited::Run();
@@ -1277,6 +1278,14 @@ BeamApplication::MessageReceived(BMessage* msg)
 					BEntry entry(ThePrefs->GetString("MailboxPath").String(), true);
 					if (entry.GetRef(&mboxRef) == B_OK) {
 						reply.AddRef("mbox", &mboxRef);
+						BmString mboxPath = ThePrefs->GetString("MailboxPath");
+						std::vector<BmString> excluded = TheMailFolderList->CountExclusions();
+						for (size_t i = 0; i < excluded.size(); ++i) {
+							entry_ref ref;
+							BEntry folder((mboxPath + "/" + excluded[i]).String());
+							if (folder.Exists() && folder.GetRef(&ref) == B_OK)
+								reply.AddRef("excluded", &ref);
+						}
 						msg->SendReply(&reply, (BHandler*)NULL, 1000000);
 					}
 				}

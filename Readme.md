@@ -12,6 +12,7 @@ _BEware, Another Mailer_
   - read/replied/flagged state, moving and deleting mails (via the server's Trash) are synchronized both ways
   - folders can be created, renamed, deleted and (un)subscribed; non-ASCII folder names are supported
   - drafts and sent mails are stored on the server (Drafts/Sent special-use folders)
+  - the server folders used for Trash, Drafts, Sent and Spam can be chosen per account; new mails in Trash and Spam are not counted
   - offline changes are queued and replayed on reconnect
   - TLS (STARTTLS or implicit), CRAM-MD5, PLAIN and LOGIN authentication
 - SMTP-authentication (PLAIN, LOGIN, CRAM-MD5, DIGEST-MD5)

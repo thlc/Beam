@@ -61,7 +61,15 @@ public:
 		TellModelItemUpdated(UPD_ALL);
 	}
 
+	// Server folder used for a special use ("\\Trash", "\\Drafts", "\\Sent",
+	// "\\Junk"), as wire name; empty: detected automatically.
+	BmString ServerFolder(const char* specialUse) const;
+	void ServerFolder(const char* specialUse, const BmString& wireName);
+
 	status_t Archive(BMessage* archive, bool deep = true) const;
+
+	static const char* const nServerFolderUses[];
+	static const int32 nServerFolderCount = 4;
 
 	static const char* const AUTH_LOGIN;
 	static const char* const AUTH_PLAIN;
@@ -70,8 +78,12 @@ public:
 
 private:
 	bool mUseIdle;  // keep a connection open and wait for new mail (IDLE)
+	BmString mServerFolders[nServerFolderCount];  // indexed like nServerFolderUses
+
+	static int32 ServerFolderIndex(const char* specialUse);
 
 	static const char* const MSG_USE_IDLE;
+	static const char* const MSG_SERVER_FOLDERS[];
 
 	BmImapAccount();  // hide default constructor
 	// Hide copy-constructor and assignment:

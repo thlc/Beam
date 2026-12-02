@@ -58,6 +58,7 @@ public:
 	void AccountsChanged();
 	std::vector<MailboxEntry> Mailboxes(const BmString& account);
 	BmString SpecialMailbox(const BmString& account, const char* specialUse);
+	BmString AutoSpecialMailbox(const BmString& account, const char* specialUse);
 	BmString StatusText(const BmString& account);
 	BmString LocalFolderFor(const BmString& account, const BmString& mailbox);
 
