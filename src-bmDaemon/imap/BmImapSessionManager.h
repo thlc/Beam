@@ -68,6 +68,7 @@ private:
 	void Start(BmImapAccount* account);
 	void Stop(Context* ctx);
 	void JoinStopped(const std::vector<Context*>& stopping);
+	void ForgetRemovedAccount(Context* ctx);
 	void MigrateRenamedAccount(const BmString& oldName, BmImapAccount* account);
 	Context* Find(const BmString& account);
 	void Enqueue(const BmString& account, const imap::Op& op);

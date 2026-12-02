@@ -15,10 +15,19 @@
 
 #include "BmImapBridge.h"
 #include "BmMailFolder.h"
+#include "BmRecvAccount.h"
 #include "ImapUtil.h"
 #include "BmLogHandler.h"
 #include "BmMail.h"
 #include "BmStorageUtil.h"
+
+// IMAP attributes outlive a removed account: its mirror is plain local mail then
+static bool
+AccountExists(const BmString& account)
+{
+	return account.Length() && TheRecvAccountList
+		&& TheRecvAccountList->FindItemByKey(account) != NULL;
+}
 
 bool
 BmReadImapMailInfo(const entry_ref& ref, BmImapMailInfo& info)
@@ -37,6 +46,10 @@ BmReadImapMailInfo(const entry_ref& ref, BmImapMailInfo& info)
 	bool flagged = false;
 	node.ReadAttr(BM_MAIL_ATTR_FLAGGED, B_BOOL_TYPE, 0, &flagged, sizeof(flagged));
 	info.flags = BmImapFlagsForStatus(status, flagged);
+	if (!AccountExists(info.account)) {
+		info.mailbox.Truncate(0);
+		info.uidValidity = info.uid = 0;
+	}
 	return true;
 }
 
@@ -46,6 +59,8 @@ BmReadImapFolderInfo(const BDirectory& dir)
 	BmImapFolderInfo info;
 	BmReadStringAttr(&dir, BM_FOLDER_ATTR_IMAP_ACCOUNT, info.account);
 	BmReadStringAttr(&dir, BM_FOLDER_ATTR_IMAP_MAILBOX, info.mailbox);
+	if (!AccountExists(info.account))
+		return BmImapFolderInfo();
 	return info;
 }
 

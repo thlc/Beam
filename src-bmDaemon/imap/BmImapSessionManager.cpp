@@ -281,6 +281,21 @@ BmImapSessionManager::MigrateRenamedAccount(const BmString& oldName, BmImapAccou
 	}
 }
 
+// A re-added account of the same name must not replay old ops or trust old
+// sync state against a local mirror the user may have deleted meanwhile.
+void
+BmImapSessionManager::ForgetRemovedAccount(Context* ctx)
+{
+	BmString root = ctx->accountRef->MailboxRootFolder();
+	const char* suffixes[] = {".state", ".ops"};
+	for (int i = 0; i < 2; ++i) {
+		BEntry file((mStateDir + "/" + root + suffixes[i]).String());
+		if (file.Exists())
+			file.Remove();
+	}
+	BmLogHandler::Log(ctx->logName, BmString("Account removed, sync state and pending operations dropped"));
+}
+
 void
 BmImapSessionManager::StartAll()
 {
@@ -361,6 +376,8 @@ BmImapSessionManager::AccountsChanged()
 		BmString name = ctx->account;
 		if (ctx->accountRef->Name() != name)
 			MigrateRenamedAccount(name, ctx->accountRef.Get());
+		else if (!wanted.count(name.String()))
+			ForgetRemovedAccount(ctx);
 		mContexts.erase(name.String());
 	}
 	for (std::map<std::string, BmRef<BmImapAccount> >::const_iterator w = wanted.begin();
