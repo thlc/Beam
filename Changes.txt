@@ -1,5 +1,12 @@
 change-history of Beamap (fork of Beam with native IMAP):
 
+< 2026-12-03: Beamap 2.0.4 >
+
+	*	Help menu: "Beamap website", "Report a problem" (opens the issue
+		tracker) and "About Beamap" (moved from the File menu)
+	*	the account status at the right end of the menu bar no longer leaves a
+		visible seam next to the Help menu
+
 < 2026-12-03: Beamap 2.0.3 >
 
 	*	a desktop notification announces new mail in an IMAP inbox (sender and

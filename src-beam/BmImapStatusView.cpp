@@ -3,6 +3,7 @@
  * All rights reserved. Distributed under the terms of the GNU GPL v2.
  */
 
+#include <algorithm>
 #include <cmath>
 
 #include <ControlLook.h>
@@ -20,6 +21,8 @@ static const int32 kSpinnerFrames = 8;
 static const char* const kSeparator = "  \xC2\xB7  ";  // middle dot
 static const float kIconGap = 4.0f;
 static const float kRightInset = 6.0f;
+static const float kLeftInset = 6.0f;
+static const float kMenuGap = 12.0f;
 
 BmImapStatusView::BmImapStatusView()
 	: BView(BRect(0, 0, 0, 0), "ImapStatusView", B_FOLLOW_NONE, B_WILL_DRAW | B_FRAME_EVENTS),
@@ -65,8 +68,19 @@ BmImapStatusView::SetStatus(const BmString& account, int32 state, const BmString
 		entry.text = text;
 	}
 	UpdateSpinner();
+	BmStatusMenuBar* menuBar = dynamic_cast<BmStatusMenuBar*>(Parent());
+	if (menuBar)
+		menuBar->PlaceStatusView();
 	Invalidate();
 	UpdateToolTip();
+}
+
+float
+BmImapStatusView::PreferredWidth() const
+{
+	if (mEntries.empty())
+		return 0;
+	return kLeftInset + EntriesWidth(true) + kRightInset;
 }
 
 void
@@ -175,12 +189,24 @@ BmImapStatusView::DrawIcon(Icon icon, BRect rect)
 }
 
 void
-BmImapStatusView::Draw(BRect)
+BmImapStatusView::Draw(BRect updateRect)
 {
 	BRect bounds = Bounds();
 	rgb_color background = ui_color(B_MENU_BACKGROUND_COLOR);
-	BRect rect = bounds;
-	be_control_look->DrawMenuBarBackground(this, rect, bounds, background, 0, 0);
+	// same calls as BMenuBar::Draw(), on the menu bar's rect, so the
+	// gradient and the bevels continue across the view's edges
+	BMenuBar* menuBar = dynamic_cast<BMenuBar*>(Parent());
+	if (menuBar) {
+		background = menuBar->LowColor();
+		BRect rect = ConvertFromParent(menuBar->Bounds());
+		be_control_look->DrawBorder(this, rect, updateRect, background, B_PLAIN_BORDER, 0,
+			BControlLook::B_BOTTOM_BORDER);
+		be_control_look->DrawMenuBarBackground(
+			this, rect, updateRect, background, 0, menuBar->Borders());
+	} else {
+		BRect rect = bounds;
+		be_control_look->DrawMenuBarBackground(this, rect, updateRect, background);
+	}
 
 	if (mEntries.empty())
 		return;
@@ -255,15 +281,14 @@ void
 BmStatusMenuBar::PlaceStatusView()
 {
 	BRect bounds = Bounds();
-	float left = bounds.left;
+	float minLeft = bounds.left;
 	if (CountItems() > 0)
-		left = ItemAt(CountItems() - 1)->Frame().right + 12;
-	float width = bounds.right - left;
+		minLeft = ItemAt(CountItems() - 1)->Frame().right + kMenuGap;
+	float width = std::min(mStatusView->PreferredWidth(), bounds.right - minLeft);
 	if (width < 0)
 		width = 0;
-	// leave the menu bar's bottom border visible
-	mStatusView->MoveTo(left, bounds.top);
-	mStatusView->ResizeTo(width, bounds.Height() - 1);
+	mStatusView->MoveTo(bounds.right - width, bounds.top);
+	mStatusView->ResizeTo(width, bounds.Height());
 }
 
 void

@@ -135,8 +135,9 @@ folders with the `BM_DESKBAR_GET_MBOX` reply ("excluded") and re-asks every
 30 s.
 
 The session status is shown at the right end of the main window's menu bar
-(`BmImapStatusView` inside `BmStatusMenuBar`, fed by `BM_IMAP_STATUS`
-messages): one "<icon> <account>" entry per session, details in the tooltip. Logs are written to `/var/log/beamap/IMAP_<account>.log`. Protocol
+(`BmImapStatusView` inside `BmStatusMenuBar`, right-aligned and as wide as
+its entries, background painted in the menu bar's geometry so no seam shows,
+fed by `BM_IMAP_STATUS` messages): one "<icon> <account>" entry per session, details in the tooltip. Logs are written to `/var/log/beamap/IMAP_<account>.log`. Protocol
 traffic is logged at Recv log level 2, with credentials hidden.
 
 ## HTML view

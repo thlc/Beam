@@ -22,6 +22,7 @@ class BView;
 class BmWindow;
 
 extern const char* BM_APP_SIG;
+extern const char* BM_WEBSITE_URL;
 
 enum {
 	BMM_SET_BUSY = 'bMxa',

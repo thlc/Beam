@@ -555,6 +555,7 @@ BmPrefs::GetShortcutDefaults(BMessage* shortcutsMsg)
 	if (!shortcutsMsg)
 		shortcutsMsg = new BMessage;
 	SetShortcutIfNew(shortcutsMsg, "About Beamap", "");
+	SetShortcutIfNew(shortcutsMsg, "Beamap website", "");
 	SetShortcutIfNew(shortcutsMsg, "Check mail", "M");
 	SetShortcutIfNew(shortcutsMsg, "Check all accounts", "<SHIFT>M");
 	SetShortcutIfNew(shortcutsMsg, "Close", "W");
@@ -597,6 +598,7 @@ BmPrefs::GetShortcutDefaults(BMessage* shortcutsMsg)
 	SetShortcutIfNew(shortcutsMsg, "Reply to list", "");
 	SetShortcutIfNew(shortcutsMsg, "Reply to person", "");
 	SetShortcutIfNew(shortcutsMsg, "Reply to all", "<SHIFT>R");
+	SetShortcutIfNew(shortcutsMsg, "Report a problem", "");
 	SetShortcutIfNew(shortcutsMsg, "SaveMail", "S");
 	SetShortcutIfNew(shortcutsMsg, "Select all", "A");
 	SetShortcutIfNew(shortcutsMsg, "Send all pending messages", "");

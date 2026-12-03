@@ -58,6 +58,8 @@ enum {
 	BMM_TOGGLE_FLAGGED = 'bMdx',
 	BMM_IMAP_FOLDERS = 'bMdy',
 	BMM_SWITCH_HTML = 'bMdz',
+	BMM_OPEN_WEBSITE = 'bMd0',
+	BMM_REPORT_PROBLEM = 'bMd1',
 
 	// mail edit window
 	BMM_ATTACH = 'bMea',

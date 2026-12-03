@@ -20,7 +20,9 @@ class BMessageRunner;
 	BmImapStatusView
 		-	shows the state of every IMAP session at the right end of the
 			menu bar: "<icon> <account>", entries separated by a middle dot
-		-	lives inside BmStatusMenuBar, in the room right of the menus
+		-	lives inside BmStatusMenuBar, right-aligned, as wide as its entries
+			(at most the room right of the menus); it paints the menu bar's
+			background in the menu bar's geometry, so no seam shows
 		-	green dot: up to date, spinner: connecting/syncing,
 			red cross: failed, grey circle: offline
 		-	the tooltip of an entry carries the detailed status text
@@ -34,6 +36,8 @@ public:
 
 	// state is an imap::Session::State, STOPPED removes the entry
 	void SetStatus(const BmString& account, int32 state, const BmString& text);
+	// width needed to show every entry with its name, 0 without entries
+	float PreferredWidth() const;
 
 	// overrides of BView:
 	void AttachedToWindow();
@@ -72,8 +76,8 @@ private:
 
 /*------------------------------------------------------------------------------*\
 	BmStatusMenuBar
-		-	the main window's menu bar, with a BmImapStatusView filling the
-			space right of its last menu
+		-	the main window's menu bar, with a BmImapStatusView at its right
+			end
 \*------------------------------------------------------------------------------*/
 class BmStatusMenuBar : public MMenuBar {
 	typedef MMenuBar inherited;
@@ -87,8 +91,9 @@ public:
 	void AllAttached();
 	void FrameResized(float width, float height);
 
-private:
 	void PlaceStatusView();
+
+private:
 
 	BmImapStatusView* mStatusView;
 };

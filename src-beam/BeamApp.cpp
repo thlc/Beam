@@ -687,6 +687,7 @@ BeamApplication* beamApp = NULL;
 static const char* BM_BEEP_EVENT = "New E-mail";
 
 const char* BM_APP_SIG = "application/x-vnd.beamap";
+const char* BM_WEBSITE_URL = "https://github.com/thlc/Beamap";
 const char* BM_TEST_APP_SIG = "application/x-vnd.zooey-testbeam";
 const char* const BM_DeskbarItemName = "Beamap_DeskbarItem";
 
@@ -1416,7 +1417,7 @@ BeamApplication::AboutRequested()
 	ImageAboutWindow* aboutWin
 		= new ImageAboutWindow("About Beamap", "Beamap", TheResources->IconByName("AboutIcon")->bitmap,
 			15, "BEware, Another Mailer\n(c) Oliver Tappe, Berlin, Germany\n\nBeamap fork by Thomas Lecomte,\nwith the help of Claude Opus", "",
-			"https://github.com/thlc/Beamap",
+			BM_WEBSITE_URL,
 			"\n\n\n\n\n\n\nBeam makes use of the following Software:\n\
 \n\
 	Libiconv, by Bruno Haible\n\

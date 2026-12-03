@@ -235,8 +235,6 @@ BmMainWindow::CreateMenu()
 	menu->AddItem(new BmMenuController("Show log", this, new BMessage(BMM_SHOW_LOGFILE),
 		&BmGuiRosterBase::RebuildLogMenu, BM_MC_MOVE_RIGHT));
 	menu->AddSeparatorItem();
-	menu->AddItem(CreateMenuItem("About Beamap" B_UTF8_ELLIPSIS, B_ABOUT_REQUESTED));
-	menu->AddSeparatorItem();
 	menu->AddItem(CreateMenuItem("Quit Beamap", B_QUIT_REQUESTED));
 	mMainMenuBar->AddItem(menu);
 
@@ -280,6 +278,10 @@ BmMainWindow::CreateMenu()
 
 	// Help
 	menu = new BMenu("Help");
+	menu->AddItem(CreateMenuItem("Beamap website", BMM_OPEN_WEBSITE));
+	menu->AddItem(CreateMenuItem("Report a problem" B_UTF8_ELLIPSIS, BMM_REPORT_PROBLEM));
+	menu->AddSeparatorItem();
+	menu->AddItem(CreateMenuItem("About Beamap" B_UTF8_ELLIPSIS, B_ABOUT_REQUESTED));
 	mMainMenuBar->AddItem(menu);
 
 	return mMainMenuBar;
@@ -477,6 +479,16 @@ BmMainWindow::MessageReceived(BMessage* msg)
 			case B_ABOUT_REQUESTED:
 			{
 				be_app_messenger.SendMessage(msg);
+				break;
+			}
+			case BMM_OPEN_WEBSITE:
+			{
+				beamApp->LaunchURL(BM_WEBSITE_URL);
+				break;
+			}
+			case BMM_REPORT_PROBLEM:
+			{
+				beamApp->LaunchURL(BmString(BM_WEBSITE_URL) << "/issues");
 				break;
 			}
 			case BMM_SHOW_LOGFILE:
