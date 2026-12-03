@@ -1,5 +1,15 @@
 change-history of Beamap (fork of Beam with native IMAP):
 
+< 2026-12-03: Beamap 2.0.1 >
+
+	*	only one Beamap runs at a time, whichever copy is started; starting
+		another one brings the running window to the front
+	*	folder context menu: "Mark folder as read" marks the folder's new mails
+		as read (sub-folders are not included, replied/forwarded mails keep
+		their status)
+	*	a click on the empty part of the folder list no longer deselects the
+		folder and empties the mail list
+
 < 2026-12-02: Beamap 2.0.0 >
 
 General:

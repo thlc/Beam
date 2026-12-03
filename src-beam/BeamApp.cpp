@@ -1265,6 +1265,7 @@ BeamApplication::MessageReceived(BMessage* msg)
 				BM_LOG(BM_LogApp, "App: silently relaunched");
 				if (TheMainWindow->IsMinimized())
 					TheMainWindow->Minimize(false);
+				TheMainWindow->Activate();
 				inherited::MessageReceived(msg);
 				break;
 			}

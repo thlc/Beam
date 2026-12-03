@@ -1,7 +1,9 @@
 # Beamap (Beam as a native IMAP client): working notes
 
 The application is named Beamap (binary, signature `application/x-vnd.beamap`,
-settings `~/config/settings/Beamap`, logs `/var/log/beamap`). Source names
+settings `~/config/settings/Beamap`, logs `/var/log/beamap`). It is
+`B_EXCLUSIVE_LAUNCH`: one instance per signature, a second launch (any binary)
+activates the running one. Source names
 (`Beam*`, `Bm*`) and on-disk formats (state headers, attributes) keep Beam.
 On first start, `BmRoster::ImportBeamSettings` copies `~/config/settings/Beam`
 (with attributes) when `Beamap` does not exist yet.
@@ -105,6 +107,7 @@ BmImapSessionManager (src-bmDaemon/imap) ── one thread per account
 | move (drag & drop, Move to) | `BmMailMover::StartJob` → `BmImapMailMoved` | MOVE (same account), APPEND+EXPUNGE (other account / local→IMAP), EXPUNGE (IMAP→local) |
 | delete | `BeamApp.cpp TrashMails` | move to account Trash (special-use or common name); in Trash: EXPUNGE, file to Haiku Trash |
 | folder new/rename/delete | `BmMailFolderView::MessageReceived` → `BmImapFolder*` | CREATE / RENAME / DELETE (children first); INBOX and account root protected |
+| mark folder as read | `BmMailFolderView` context menu → `MarkFolderRead` thread → `BMM_MARK_AS` | FLAGS per new mail (selected folder only) |
 | subscriptions | `BmImapFoldersWin` (folder context menu "IMAP folders…") | SUBSCRIBE / UNSUBSCRIBE (unsubscribe drops the mirror) |
 | save draft | `BmMailEditWin::SaveMail` | APPEND to Drafts; re-save EXPUNGE(keep-local) old copy |
 | send | `BmMailEditWin::SendMail` (draft copy), `BmSmtp::StateSendMails` → `BmImapFileSentMail` | EXPUNGE draft copy, move file to Sent mirror, APPEND \Seen |

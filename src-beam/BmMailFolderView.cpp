@@ -13,9 +13,12 @@
 
 #include "TextEntryAlert.h"
 
+#include "BeamApp.h"
+
 #include "BmBasics.h"
 #include "BmJobStatusWin.h"
 #include "BmLogHandler.h"
+#include "BmMail.h"
 #include "BmMailFolder.h"
 #include "BmMailFolderList.h"
 #include "BmMailFolderView.h"
@@ -186,8 +189,56 @@ int16 BmMailFolderView::nArchiveVersion = 1;
 BmMailFolderView* BmMailFolderView::theInstance = NULL;
 
 enum {
-	BMM_CONNECT_LAYOUT = 'bmCL'
+	BMM_CONNECT_LAYOUT = 'bmCL',
+	BMM_MARK_FOLDER_READ = 'bmMR'
 };
+
+/*------------------------------------------------------------------------------*\
+	MarkFolderRead( data)
+		-	marks every new mail of the given folder as read, via BMM_MARK_AS
+		-	thread-entry func, data is a heap-allocated BmRef<BmMailFolder>
+\*------------------------------------------------------------------------------*/
+static int32
+MarkFolderRead(void* data)
+{
+	BmRef<BmMailFolder>* folderRef = static_cast<BmRef<BmMailFolder>*>(data);
+	BmRef<BmMailFolder> folder(*folderRef);
+	delete folderRef;
+	try {
+		BmRef<BmMailRefList> refList = folder->MailRefList();
+		if (!refList)
+			return B_OK;
+		refList->LoadInThisThread();
+		BmMailRefVect* refs = new BmMailRefVect();
+		{
+			BmAutolockCheckGlobal lock(refList->ModelLocker());
+			if (!lock.IsLocked()) {
+				delete refs;
+				BM_THROW_RUNTIME(folder->Name() + ":MarkFolderRead(): Unable to get lock");
+			}
+			for (BmModelItemMap::const_iterator iter = refList->begin(); iter != refList->end();
+				 ++iter) {
+				BmMailRef* ref = dynamic_cast<BmMailRef*>(iter->second.Get());
+				if (ref && ref->Status() == BM_MAIL_STATUS_NEW)
+					refs->push_back(ref);
+			}
+		}
+		BM_LOG(BM_LogApp, BmString("marking ") << (int32)refs->size() << " mail(s) in folder <"
+											   << folder->Name() << "> as read");
+		if (refs->empty()) {
+			delete refs;
+			return B_OK;
+		}
+		BMessage msg(BMM_MARK_AS);
+		msg.AddString(BeamApplication::MSG_STATUS, BM_MAIL_STATUS_READ);
+		msg.AddPointer(BeamApplication::MSG_MAILREF_VECT, static_cast<void*>(refs));
+		if (be_app->PostMessage(&msg) != B_OK)
+			delete refs;
+	} catch (BM_error& err) {
+		BM_SHOWERR(BmString("MarkFolderRead:\n\t") << err.what());
+	}
+	return B_OK;
+}
 
 /*------------------------------------------------------------------------------*\
 	()
@@ -339,19 +390,19 @@ BmMailFolderView::HandleDrop(BMessage* msg)
 void
 BmMailFolderView::MouseDown(BPoint point)
 {
-	inherited::MouseDown(point);
+	int32 clickIndex = IndexOf(point);
+	// a click below the last folder would deselect and empty the mail list:
+	if (clickIndex >= 0)
+		inherited::MouseDown(point);
 	if (ThePrefs->GetBool("FolderViewPassesFocusToRefView", true)) {
 		if (mPartnerMailRefView)
 			mPartnerMailRefView->MakeFocus(true);
 	}
 	BMessage* msg = Looper()->CurrentMessage();
 	int32 buttons;
-	if (msg->FindInt32("buttons", &buttons) == B_OK && buttons == B_SECONDARY_MOUSE_BUTTON) {
-		int32 clickIndex = IndexOf(point);
-		if (clickIndex >= 0)
-			Select(clickIndex);
-		else
-			DeselectAll();
+	if (clickIndex >= 0 && msg->FindInt32("buttons", &buttons) == B_OK
+		&& buttons == B_SECONDARY_MOUSE_BUTTON) {
+		Select(clickIndex);
 		ShowMenu(point);
 	}
 }
@@ -529,6 +580,19 @@ BmMailFolderView::MessageReceived(BMessage* msg)
 				}
 				break;
 			}
+			case BMM_MARK_FOLDER_READ:
+			{
+				folder = CurrentFolder();
+				if (!folder)
+					return;
+				BmRef<BmMailFolder>* data = new BmRef<BmMailFolder>(folder);
+				thread_id tid = spawn_thread(&MarkFolderRead, "Folder-Marker", B_NORMAL_PRIORITY, data);
+				if (tid < 0 || resume_thread(tid) != B_OK) {
+					delete data;
+					BM_THROW_RUNTIME("Could not spawn thread to mark folder as read");
+				}
+				break;
+			}
 			case BMM_RECACHE_MAILFOLDER:
 			{
 				folder = CurrentFolder();
@@ -674,6 +738,11 @@ BmMailFolderView::ShowMenu(BPoint point)
 		theMenu->AddItem(item);
 
 		item = new BMenuItem("Delete folder" B_UTF8_ELLIPSIS, new BMessage(BMM_DELETE_MAILFOLDER));
+		item->SetTarget(this);
+		theMenu->AddItem(item);
+
+		theMenu->AddSeparatorItem();
+		item = new BMenuItem("Mark folder as read", new BMessage(BMM_MARK_FOLDER_READ));
 		item->SetTarget(this);
 		theMenu->AddItem(item);
 

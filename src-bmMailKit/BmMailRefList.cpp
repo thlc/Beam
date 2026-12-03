@@ -72,6 +72,21 @@ BmMailRefList::MarkCacheAsDirty()
 }
 
 /*------------------------------------------------------------------------------*\
+	LoadInThisThread()
+		-
+\*------------------------------------------------------------------------------*/
+void
+BmMailRefList::LoadInThisThread()
+{
+	if (IsJobCompleted())
+		return;
+	bool needControllers = NeedControllersToContinue();
+	NeedControllersToContinue(false);
+	StartJobInThisThread();
+	NeedControllersToContinue(needControllers);
+}
+
+/*------------------------------------------------------------------------------*\
 	StoreAndCleanup()
 		-
 \*------------------------------------------------------------------------------*/

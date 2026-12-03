@@ -42,6 +42,8 @@ public:
 	// the next rebuild of the cache also recomputes MAIL:has_attachment
 	inline void RecheckAttachments() { mRecheckAttachments = true; }
 	void StoreAndCleanup();
+	// loads the list in the calling thread, even with no view attached
+	void LoadInThisThread();
 
 	// overrides of list-model base:
 	bool Store();
