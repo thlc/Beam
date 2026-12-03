@@ -39,6 +39,12 @@ extern IMPEXPBMMAILKIT BmString DefaultCharset;
 
 typedef vector<BmString> BmCharsetVect;
 IMPEXPBMMAILKIT
+bool IsEightBitUtf8(const BmString& text);
+
+IMPEXPBMMAILKIT
+BmString ConversionCharset(const BmString& charset);
+
+IMPEXPBMMAILKIT
 void GetPreferredCharsets(
 	BmCharsetVect& charsetVect, const BmString& nativeCharset, bool outbound = false);
 

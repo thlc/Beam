@@ -18,9 +18,10 @@ using namespace regexx;
 #include "BmBasics.h"
 #include "BmIdentity.h"
 #include "BmImapAccount.h"
+#include "BmImapBridge.h"
 #include "BmLogHandler.h"
 #include "BmMailFolder.h"
-#include "BmPopAccount.h"
+#include "BmPasswordStore.h"
 #include "BmRecvAccount.h"
 #include "BmRosterBase.h"
 #include "BmUtil.h"
@@ -74,6 +75,8 @@ enum {
 \*------------------------------------------------------------------------------*/
 BmRecvAccount::BmRecvAccount(const char* name, BmRecvAccountList* model)
 	: inherited(name, model, (BmListModelItem*)NULL),
+	  mHadPlaintextPwd(false),
+	  mPwdInSettings(false),
 	  mCheckMail(true),
 	  mDeleteMailFromServer(false),
 	  mDeleteMailDelay(0),
@@ -114,6 +117,10 @@ BmRecvAccount::BmRecvAccount(BMessage* archive, BmRecvAccountList* model)
 		mAuthMethod = AUTH_NONE;
 	mMarkedAsDefault = FindMsgBool(archive, MSG_MARK_DEFAULT);
 	mPwdStoredOnDisk = FindMsgBool(archive, MSG_STORE_PWD);
+	mHadPlaintextPwd = mPassword.Length() > 0;
+	mPwdInSettings = false;
+	if (!mHadPlaintextPwd && mPwdStoredOnDisk)
+		mPassword = BmPasswordStore::Get(BmPasswordStore::KIND_IMAP, Key());
 	mClientCertificate = archive->FindString(MSG_CLIENT_CERT);
 	mAcceptedCertID = archive->FindString(MSG_ACCEPTED_CERT);
 	if (version > 1) {
@@ -214,7 +221,7 @@ BmRecvAccount::Archive(BMessage* archive, bool deep) const
 {
 	status_t ret = inherited::Archive(archive, deep) || archive->AddString(MSG_NAME, Key().String())
 				   || archive->AddString(MSG_USERNAME, mUsername.String())
-				   || archive->AddString(MSG_PASSWORD, mPassword.String())
+				   || archive->AddString(MSG_PASSWORD, mPwdInSettings ? mPassword.String() : "")
 				   || archive->AddString(MSG_SERVER, mServer.String())
 				   || archive->AddBool(MSG_CHECK_MAIL, mCheckMail)
 				   || archive->AddBool(MSG_DELETE_MAIL, mDeleteMailFromServer)
@@ -469,7 +476,7 @@ BmRecvAccount::SanityCheck(BmString& complaint, BmString& fieldName) const
 	if (mCheckInterval > 0 && !mPwdStoredOnDisk) {
 		complaint
 			= "In order to check this account for mail automatically,\n"
-			  "the password needs to be stored on disk.";
+			  "the password needs to be remembered.";
 		fieldName = "pwdstoredondisk";
 		return false;
 	}
@@ -549,18 +556,89 @@ BmRecvAccountList::InstantiateItem(BMessage* archive)
 	int16 version = 0;
 	archive->FindInt16(MSG_VERSION, &version);
 	BmString accType;
-	if (version < 11)
-		accType = BmPopAccount::nType;
-	else
+	if (version >= 11)
 		accType = FindMsgString(archive, BmRecvAccount::MSG_TYPE);
-	BmRecvAccount* newAcc = NULL;
-	if (accType == BmPopAccount::nType)
-		newAcc = new BmPopAccount(archive, this);
-	else
-		newAcc = new BmImapAccount(archive, this);
+	if (accType != BmImapAccount::nType) {
+		// POP3 support has been removed, such accounts are dropped:
+		BM_LOGERR(BmString("Dropping unsupported receiving account <")
+			<< FindMsgString(archive, BmRecvAccount::MSG_NAME) << "> of type <"
+			<< (accType.Length() ? accType : BmString("POP3")) << ">");
+		return;
+	}
+	BmRecvAccount* newAcc = new BmImapAccount(archive, this);
 	BM_LOG3(BM_LogMailTracking, BmString("RecvAccount <") << newAcc->Type() << "," << newAcc->Name()
 														  << "," << newAcc->Key() << "> read");
 	AddItemToList(newAcc);
+}
+
+/*------------------------------------------------------------------------------*\
+	StartJob()
+		-	loads the accounts; passwords found in the settings file (older
+			Beamap or Beam) are moved to the keystore right away
+\*------------------------------------------------------------------------------*/
+bool
+BmRecvAccountList::StartJob()
+{
+	bool ok = inherited::StartJob();
+	bool hadPlaintext = false;
+	{
+		BmAutolockCheckGlobal lock(ModelLocker());
+		if (!lock.IsLocked())
+			BM_THROW_RUNTIME(ModelNameNC() << ": Unable to get lock");
+		BmModelItemMap::const_iterator iter;
+		mKnownAccounts.clear();
+		for (iter = begin(); iter != end(); ++iter) {
+			BmRecvAccount* acc = dynamic_cast<BmRecvAccount*>(iter->second.Get());
+			if (acc)
+				mKnownAccounts.insert(acc->Name());
+			if (acc && acc->HadPlaintextPassword()) {
+				acc->ForgetPlaintextPassword();
+				hadPlaintext = true;
+			}
+		}
+	}
+	if (ok && hadPlaintext)
+		Store();
+	return ok;
+}
+
+/*------------------------------------------------------------------------------*\
+	Store()
+		-	syncs remembered passwords with the keystore, then stores the list
+		-	only keys of accounts known to this list are touched, so another
+			settings set (e.g. a test setup) never removes foreign keys
+\*------------------------------------------------------------------------------*/
+bool
+BmRecvAccountList::Store()
+{
+	{
+		BmAutolockCheckGlobal lock(ModelLocker());
+		if (!lock.IsLocked())
+			BM_THROW_RUNTIME(ModelNameNC() << ": Unable to get lock");
+		std::set<BmString> current;
+		BmModelItemMap::const_iterator iter;
+		for (iter = begin(); iter != end(); ++iter) {
+			BmRecvAccount* acc = dynamic_cast<BmRecvAccount*>(iter->second.Get());
+			if (!acc)
+				continue;
+			current.insert(acc->Name());
+			bool keep = false;
+			if (acc->PwdStoredOnDisk() && acc->Password().Length())
+				keep = BmPasswordStore::Set(BmPasswordStore::KIND_IMAP, acc->Name(), acc->Password())
+					!= B_OK;
+			else
+				BmPasswordStore::Remove(BmPasswordStore::KIND_IMAP, acc->Name());
+			acc->KeepPasswordInSettings(keep);
+		}
+		// accounts removed or renamed since the last load/store:
+		std::set<BmString>::const_iterator name;
+		for (name = mKnownAccounts.begin(); name != mKnownAccounts.end(); ++name) {
+			if (current.find(*name) == current.end())
+				BmPasswordStore::Remove(BmPasswordStore::KIND_IMAP, *name);
+		}
+		mKnownAccounts = current;
+	}
+	return inherited::Store();
 }
 
 /*------------------------------------------------------------------------------*\
@@ -641,6 +719,11 @@ BmRecvAccountList::CheckMailFor(BmString accName, bool isAutoCheck)
 	BmRecvAccount* recvAcc = dynamic_cast<BmRecvAccount*>(itemRef.Get());
 	if (!recvAcc)
 		return;
+	if (TheImapBridge) {
+		// IMAP accounts are kept in sync by their persistent session
+		TheImapBridge->SyncNow(accName);
+		return;
+	}
 	BMessage archive(recvAcc->JobType());
 	archive.AddString(BmJobModel::MSG_JOB_NAME, accName.String());
 	archive.AddBool(MSG_AUTOCHECK, isAutoCheck);

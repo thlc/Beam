@@ -18,6 +18,7 @@ using namespace regexx;
 
 #include "BmBasics.h"
 #include "BmLogHandler.h"
+#include "BmMail.h"
 #include "BmMailFolder.h"
 #include "BmMailRef.h"
 #include "BmMailRefFilter.h"
@@ -41,7 +42,8 @@ BmMailRefList::BmMailRefList(BmMailFolder* folder)
 	: BmListModel(BmString("MailRefList_") << folder->Key() << " (" << folder->Name() << ")",
 		  BM_LogMailTracking),
 	  mFolder(folder),
-	  mNeedsCacheUpdate(false)
+	  mNeedsCacheUpdate(false),
+	  mRecheckAttachments(false)
 {
 	if (folder) {
 		mSettingsFileName = BmString("folder_") << folder->Key() << " (" << folder->Name() << ")";
@@ -407,6 +409,15 @@ BmMailRefList::InitializeItems()
 					eref.directory = dent->d_pino;
 					eref.set_name(dent->d_name);
 					newRef = BmMailRef::CreateInstance(eref, &st);
+					// only mails flagged with attachments can change: the
+					// current rule never counts more than the older ones
+					if (mRecheckAttachments && newRef && newRef->HasAttachments()) {
+						BmRef<BmMail> mail = BmMail::CreateInstance(newRef.Get());
+						if (mail) {
+							mail->StartJobInThisThread(BmMail::BM_READ_MAIL_JOB);
+							mail->UpdateAttachmentAttribute();
+						}
+					}
 					AddItemToList(newRef.Get());
 				}
 			}
@@ -430,6 +441,7 @@ BmMailRefList::InitializeItems()
 			BM_THROW_RUNTIME(ModelNameNC() << ": Unable to get lock");
 		folder->MailCount((int32)ValidCount());
 		mNeedsCacheUpdate = false;
+		mRecheckAttachments = false;
 		mNeedsStore = true;
 		mInitCheck = B_OK;
 	}

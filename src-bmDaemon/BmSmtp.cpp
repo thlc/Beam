@@ -30,11 +30,10 @@ using namespace BmEncoding;
 #include "BmMemIO.h"
 #include "BmNetEndpointRoster.h"
 #include "BmNetUtil.h"
-#include "BmPopAccount.h"
-#include "BmPopper.h"
 #include "BmPrefs.h"
 #include "BmRosterBase.h"
 #include "BmSmtp.h"
+#include "BmImapBridge.h"
 #include "BmSmtpAccount.h"
 #include "BmUtil.h"
 
@@ -80,7 +79,7 @@ BmSmtpStatusFilter::Filter(const char* srcBuf, uint32& srcLen, char* destBuf, ui
 
 	bool needData = false;
 	if (mInfoMsg)
-		mInfoMsg->FindBool(BmPopper::IMSG_NEED_DATA, &needData);
+		mInfoMsg->FindBool(BmNetJobModel::IMSG_NEED_DATA, &needData);
 
 	if (mHaveStatus) {
 		uint32 size = std::min(destLen, srcLen);
@@ -152,8 +151,7 @@ const int32 BmSmtp::BM_CHECK_CAPABILITIES_JOB = 1;
 		-	array of SMTP-states, each with title and corresponding handler-method
 \*------------------------------------------------------------------------------*/
 BmSmtp::SmtpState BmSmtp::SmtpStates[BmSmtp::SMTP_FINAL]
-	= {SmtpState("auth via pop...", &BmSmtp::StateAuthViaPopServer),
-		SmtpState("connect...", &BmSmtp::StateConnect), SmtpState("helo...", &BmSmtp::StateHelo),
+	= {SmtpState("connect...", &BmSmtp::StateConnect), SmtpState("helo...", &BmSmtp::StateHelo),
 		SmtpState("starttls...", &BmSmtp::StateStartTLS), SmtpState("auth...", &BmSmtp::StateAuth),
 		SmtpState("send...", &BmSmtp::StateSendMails),
 		SmtpState("quit...", &BmSmtp::StateDisconnect), SmtpState("done", NULL)};
@@ -224,17 +222,8 @@ bool
 BmSmtp::StartJob()
 {
 	int32 startState = SMTP_CONNECT;
-	if (mSmtpAccount->NeedsAuthViaPopServer() && CurrentJobSpecifier() != BM_CHECK_CAPABILITIES_JOB)
-		// authentication through pop-server takes place before anything else:
-		startState = SMTP_AUTH_VIA_POP;
-
 	for (int32 state = startState; state < SMTP_DONE; ++state)
 		SmtpStates[state].skip = false;
-
-	if (mSmtpAccount->NeedsAuthViaPopServer()) {
-		// authorization is done via POP-server, so we skip our own:
-		SmtpStates[SMTP_AUTH].skip = true;
-	}
 
 	if (CurrentJobSpecifier() == BM_CHECK_CAPABILITIES_JOB) {
 		// when checking capabilities, we skip the real stuff (but we
@@ -249,8 +238,6 @@ BmSmtp::StartJob()
 		if (SmtpStates[state].skip)
 			skipped++;
 	}
-
-	SmtpStates[SMTP_STARTTLS].skip = mSmtpAccount->NeedsAuthViaPopServer();
 
 	const float delta = 100.0f / float(SMTP_DONE - startState - skipped);
 	const bool failed = true;
@@ -473,24 +460,6 @@ BmSmtp::StartEncryption(const char* encType)
 }
 
 /*------------------------------------------------------------------------------*\
-	StateAuthViaPopServer()
-		-	authenticates through pop-server (SMTP_AFTER_POP)
-\*------------------------------------------------------------------------------*/
-void
-BmSmtp::StateAuthViaPopServer()
-{
-	BmString accName = mSmtpAccount->AccForSmtpAfterPop();
-	BmRef<BmPopAccount> sendingAcc
-		= dynamic_cast<BmPopAccount*>(TheRecvAccountList->FindItemByKey(accName).Get());
-	if (!sendingAcc)
-		BM_THROW_RUNTIME(BmString("Sorry, could not determine pop-account")
-						 << "'\n\n Smtp-after-Pop authentication failed, "
-							"giving up.");
-	BmRef<BmPopper> popper = new BmPopper(sendingAcc->Name(), sendingAcc.Get());
-	popper->StartJobInThisThread(BmPopper::BM_AUTH_ONLY_JOB);
-}
-
-/*------------------------------------------------------------------------------*\
 	ExtractBase64()
 		-
 \*------------------------------------------------------------------------------*/
@@ -663,6 +632,7 @@ BmSmtp::StateSendMails()
 				mail->MarkAs(BM_MAIL_STATUS_SENT);
 				mail->ApplyOutboundFilters();
 				// give filters a chance that check for 'Sent'-status...
+				BmImapFileSentMail(mail.Get());
 			}
 		} catch (BM_runtime_error& err) {
 			// a problem occurred, we tell the user:

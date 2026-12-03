@@ -150,6 +150,8 @@ BmPrefs::BmPrefs(BMessage* archive)
 	archive->FindInt16(MSG_VERSION, &version);
 
 	status_t scStatus = mPrefsMsg.FindMessage("Shortcuts", &mShortcutsMsg);
+	// dial-up (PPP) gating of automatic checks was removed in Beamap 2.0.0
+	mPrefsMsg.RemoveName("AutoCheckOnlyIfPPPRunning");
 	if (version < 1) {
 		// changes introduced with version 1:
 		//
@@ -399,7 +401,6 @@ BmPrefs::InitDefaults(BMessage& defaultsMsg)
 	defaultsMsg.AddBool("AutoCharsetDetectionOutbound", true);
 	defaultsMsg.AddString("AutoCharsetsInbound", "us-ascii,utf-8,default");
 	defaultsMsg.AddString("AutoCharsetsOutbound", "us-ascii,default,iso-2022-jp,utf-8");
-	defaultsMsg.AddBool("AutoCheckOnlyIfPPPRunning", true);
 	defaultsMsg.AddBool("AvoidPrefsSanityChecks", false);
 	defaultsMsg.AddBool("BeepWhenNewMailArrived", true);
 	defaultsMsg.AddBool("CacheRefsInMem", false);
@@ -470,6 +471,7 @@ BmPrefs::InitDefaults(BMessage& defaultsMsg)
 	defaultsMsg.AddMessage("Shortcuts", GetShortcutDefaults());
 	defaultsMsg.AddBool("ShowAlertForErrors", false);
 	defaultsMsg.AddBool("ShowDecodedLength", true);
+	defaultsMsg.AddBool("PreferHtmlPart", false);
 	defaultsMsg.AddBool("ShowToolbarBorder", false);
 	defaultsMsg.AddBool("ShowToolbarIcons", true);
 	defaultsMsg.AddString("ShowToolbarLabel", "Right");
@@ -550,7 +552,7 @@ BmPrefs::GetShortcutDefaults(BMessage* shortcutsMsg)
 {
 	if (!shortcutsMsg)
 		shortcutsMsg = new BMessage;
-	SetShortcutIfNew(shortcutsMsg, "About Beam", "");
+	SetShortcutIfNew(shortcutsMsg, "About Beamap", "");
 	SetShortcutIfNew(shortcutsMsg, "Check mail", "M");
 	SetShortcutIfNew(shortcutsMsg, "Check all accounts", "<SHIFT>M");
 	SetShortcutIfNew(shortcutsMsg, "Close", "W");
@@ -584,7 +586,7 @@ BmPrefs::GetShortcutDefaults(BMessage* shortcutsMsg)
 	SetShortcutIfNew(shortcutsMsg, "Preferences", "<SHIFT>P");
 	SetShortcutIfNew(shortcutsMsg, "Previous message", "<UP_ARROW>");
 	SetShortcutIfNew(shortcutsMsg, "Print message", "P");
-	SetShortcutIfNew(shortcutsMsg, "Quit Beam", "Q");
+	SetShortcutIfNew(shortcutsMsg, "Quit Beamap", "Q");
 	SetShortcutIfNew(shortcutsMsg, "Recache folder", "");
 	SetShortcutIfNew(shortcutsMsg, "Redirect", "B");
 	SetShortcutIfNew(shortcutsMsg, "Redo", "<SHIFT>Z");

@@ -672,13 +672,12 @@ BmMailHeaderView::AddFieldViews()
 			vector<BmString> fieldVals;
 			int count = rx.exec(fields[l], "[\\w\\-]+\\??", Regexx::global);
 			const BmAddressList* addrList = NULL;
-			bool skipEmpty = false;
 			for (int i = 0; i < count && fieldVals.empty(); ++i) {
 				BmString fieldName = rx.match[i];
-				if (fieldName[fieldName.Length() - 1] == '?') {
-					skipEmpty = true;
+				// a trailing '?' once meant "hide when empty", which is now
+				// the rule for every field
+				if (fieldName[fieldName.Length() - 1] == '?')
 					fieldName.Truncate(fieldName.Length() - 1);
-				}
 				BmString fieldVal;
 				uint32 valCount = mMailHeader->CountFieldVals(fieldName);
 				for (uint32 v = 0; v < valCount; ++v) {
@@ -718,8 +717,6 @@ BmMailHeaderView::AddFieldViews()
 					}
 				}
 			}
-			if (fieldVals.empty() && !skipEmpty)
-				fieldVals.push_back(BM_DEFAULT_STRING);
 			BmMailHeaderFieldView* fv;
 			for (uint32 v = 0; v < fieldVals.size(); ++v) {
 				if (addrList) {

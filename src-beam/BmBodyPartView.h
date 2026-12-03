@@ -69,6 +69,7 @@ public:
 
 	// setters:
 	inline void IsUsedForPrinting(bool b) { mIsUsedForPrinting = b; }
+	inline bool IsUsedForPrinting() const { return mIsUsedForPrinting; }
 	inline void DefaultCharset(BmString s) { mDefaultCharset = s; }
 
 	static const int16 nFirstTextCol;

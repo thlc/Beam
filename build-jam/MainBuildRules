@@ -293,7 +293,7 @@ if $(OSPLAT) = X86 {
 if $(IS_GCC_4_PLATFORM) {
 	# gcc 4 Haiku
 	STDC++LIB = stdc++ ;
-	C++FLAGS = -std=c++98 ;
+	C++FLAGS = -std=gnu++14 -Wno-deprecated ;
 } else {
 	# BeOS or BeOS compatible Haiku
 	if $(OSPLAT) = X86 {

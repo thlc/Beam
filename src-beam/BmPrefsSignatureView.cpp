@@ -233,12 +233,12 @@ BmPrefsSignatureView::Initialize()
 		mSigListView, "This list view shows every signature you have defined.");
 	TheBubbleHelper->SetHelp(mSignatureControl,
 		"Here you can enter a name for this signature.\n"
-		"This name is used to identify this signature in Beam.");
+		"This name is used to identify this signature in Beamap.");
 	TheBubbleHelper->SetHelp(mContentControl,
 		"Here you can enter the signature text (static mode) \n"
 		"or a shell-command (dynamic mode).");
 	TheBubbleHelper->SetHelp(mDynamicControl,
-		"Beam supports two kinds of signatures:\n"
+		"Beamap supports two kinds of signatures:\n"
 		"static:\n"
 		"	The text entered into the content field represents the\n"
 		"	signature itself. Exactly this text will be appended to\n"

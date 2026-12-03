@@ -39,10 +39,10 @@
  ***********************************************************/
 extern "C" _EXPORT BView* instantiate_deskbar_item();
 
-const char* BM_DESKBAR_APP_SIG = "application/x-vnd.zooey-beam_deskbar";
-const char* BM_APP_SIG = "application/x-vnd.zooey-beam";
+const char* BM_DESKBAR_APP_SIG = "application/x-vnd.beamap_deskbar";
+const char* BM_APP_SIG = "application/x-vnd.beamap";
 
-const char* const BM_DeskbarItemName = "Beam_DeskbarItem";
+const char* const BM_DeskbarItemName = "Beamap_DeskbarItem";
 const char* const BM_DeskbarNormal = "DeskbarIconNormal";
 const char* const BM_DeskbarNew = "DeskbarIconNew";
 
@@ -319,7 +319,8 @@ BmDeskbarView::BmDeskbarView(BRect frame)
 	: BView(frame, BM_DeskbarItemName, B_FOLLOW_NONE, B_WILL_DRAW | B_PULSE_NEEDED),
 	  mCurrIcon(NULL),
 	  mNewMailCount(0),
-	  mNewMailCountNeedsUpdate(true)
+	  mNewMailCountNeedsUpdate(true),
+	  mLastMailboxRequest(0)
 {
 }
 
@@ -331,7 +332,8 @@ BmDeskbarView::BmDeskbarView(BMessage* message)
 	: BView(message),
 	  mCurrIcon(NULL),
 	  mNewMailCount(0),
-	  mNewMailCountNeedsUpdate(true)
+	  mNewMailCountNeedsUpdate(true),
+	  mLastMailboxRequest(0)
 {
 }
 
@@ -382,6 +384,7 @@ BmDeskbarView::AttachedToWindow()
 	// ask app for the volume of our mailbox-directory:
 	BMessage request(BM_DESKBAR_GET_MBOX);
 	SendToBeam(&request, this);
+	mLastMailboxRequest = system_time();
 }
 
 /*------------------------------------------------------------------------------*\
@@ -480,6 +483,13 @@ BmDeskbarView::Pulse()
 	if (!beam.IsValid()) {
 		// Beam has probably crashed, we quit, too:
 		BDeskbar().RemoveItem(BM_DeskbarItemName);
+		return;
+	}
+	// the folders excluded from counting may have changed
+	if (gMailMonitor && system_time() - mLastMailboxRequest > 30 * 1000 * 1000) {
+		mLastMailboxRequest = system_time();
+		BMessage request(BM_DESKBAR_GET_MBOX);
+		SendToBeam(&request, this);
 	}
 }
 
@@ -529,7 +539,7 @@ BmDeskbarView::ShowMenu(BPoint point)
 	theMenu->AddItem(item);
 
 	theMenu->AddSeparatorItem();
-	item = new BMenuItem("Quit Beam", new BMessage(B_QUIT_REQUESTED));
+	item = new BMenuItem("Quit Beamap", new BMessage(B_QUIT_REQUESTED));
 	item->SetTarget(BMessenger(BM_APP_SIG));
 	theMenu->AddItem(item);
 
@@ -553,7 +563,21 @@ BmDeskbarView::MessageReceived(BMessage* msg)
 	switch (msg->what) {
 		case BM_DESKBAR_GET_MBOX:
 		{
-			if (msg->FindRef("mbox", &mMailboxRef) == B_OK) {
+			std::vector<entry_ref> excluded;
+			entry_ref ref;
+			for (int32 i = 0; msg->FindRef("excluded", i, &ref) == B_OK; ++i)
+				excluded.push_back(ref);
+			if (gMailMonitor) {
+				if (excluded != mExcludedRefs) {
+					bool hadNew = NewMailCount() > 0;
+					mExcludedRefs = excluded;
+					mNewMailCountNeedsUpdate = true;
+					bool hasNew = NewMailCount() > 0;
+					if (hadNew != hasNew)
+						ChangeIcon(hasNew ? BM_DeskbarNew : BM_DeskbarNormal);
+				}
+			} else if (msg->FindRef("mbox", &mMailboxRef) == B_OK) {
+				mExcludedRefs = excluded;
 				gMailMonitor = new MailMonitor(this);
 				ChangeIcon(BM_DeskbarNormal);
 				gMailMonitor->Run(mMailboxRef.device);
@@ -637,6 +661,10 @@ BmDeskbarView::LivesInMailbox(const entry_ref& inref)
 	while (entry.GetParent(&entry) == B_OK) {
 		if (entry.GetRef(&eref) != B_OK)
 			break;
+		for (size_t i = 0; i < mExcludedRefs.size(); ++i) {
+			if (eref == mExcludedRefs[i])
+				return false;
+		}
 		if (eref == mMailboxRef)
 			return true;
 	}

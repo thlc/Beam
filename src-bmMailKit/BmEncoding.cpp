@@ -213,6 +213,52 @@ struct BmTextPart {
 };
 
 /*------------------------------------------------------------------------------*\
+	ConversionCharset( charset)
+		-	the charset to hand to iconv for a declared one: mails labelled
+			ISO-8859-1 or US-ASCII routinely carry Windows-1252 characters
+			(quotes, dashes, euro sign) in 0x80-0x9F, as HTML5 also assumes
+\*------------------------------------------------------------------------------*/
+BmString
+BmEncoding::ConversionCharset(const BmString& charset)
+{
+	static const char* const kLatin1Aliases[]
+		= {"iso-8859-1", "iso8859-1", "iso_8859-1", "latin1", "l1", "us-ascii", "ascii", NULL};
+	for (int i = 0; kLatin1Aliases[i]; ++i) {
+		if (charset.ICompare(kLatin1Aliases[i]) == 0)
+			return "windows-1252";
+	}
+	return charset;
+}
+
+/*------------------------------------------------------------------------------*\
+	IsEightBitUtf8( text)
+		-	true if text contains non-ASCII bytes that all form valid UTF-8
+\*------------------------------------------------------------------------------*/
+bool
+BmEncoding::IsEightBitUtf8(const BmString& text)
+{
+	const unsigned char* p = (const unsigned char*)text.String();
+	const unsigned char* end = p + text.Length();
+	bool eightBit = false;
+	while (p < end) {
+		if (*p < 0x80) {
+			++p;
+			continue;
+		}
+		eightBit = true;
+		int extra = (*p & 0xE0) == 0xC0 ? 1 : (*p & 0xF0) == 0xE0 ? 2 : (*p & 0xF8) == 0xF0 ? 3 : -1;
+		if (extra < 0 || end - p <= extra)
+			return false;
+		for (int k = 1; k <= extra; ++k) {
+			if ((p[k] & 0xC0) != 0x80)
+				return false;
+		}
+		p += extra + 1;
+	}
+	return eightBit;
+}
+
+/*------------------------------------------------------------------------------*\
 	()
 		-
 \*------------------------------------------------------------------------------*/
@@ -317,6 +363,9 @@ BmEncoding::ConvertHeaderPartToUTF8(
 			GetPreferredCharsets(charsetVect, textPart.charset);
 		else
 			charsetVect.push_back(textPart.charset);
+		// RFC 6532: raw 8-bit header text is UTF-8 nowadays
+		if (textPart.encodingStyle == "" && IsEightBitUtf8(textPart.text))
+			charsetVect.insert(charsetVect.begin(), "utf-8");
 		BmString charset;
 		for (uint32 i = 0; i < charsetVect.size(); ++i) {
 			charset = charsetVect[i];

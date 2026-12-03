@@ -74,6 +74,7 @@ BmMailFolder::BmMailFolder(
 	  mRefListStateInfoConnectedToParent(true),
 	  mMailRefList(NULL),
 	  mSpecialMailCountForSubfolders(0),
+	  mExcludedFromCounts(false),
 	  mName(eref.name)
 {
 	mNodeRef.node = node;
@@ -90,6 +91,7 @@ BmMailFolder::BmMailFolder(BMessage* archive, BmMailFolderList* model, BmMailFol
 	  mMailRefList(NULL),
 	  mRefListStateInfoConnectedToParent(true),
 	  mSpecialMailCountForSubfolders(0),
+	  mExcludedFromCounts(false),
 	  mMailCount(-1)
 {
 	try {
@@ -275,7 +277,7 @@ BmMailFolder::AddSpecialFlagForMailRef(const BmString& key)
 	int32 oldCount = (int32)mSpecialMailRefSet.size();
 	mSpecialMailRefSet.insert(key);
 	int32 offset = (int32)mSpecialMailRefSet.size() - oldCount;
-	if (offset) {
+	if (offset && !mExcludedFromCounts) {
 		BmUpdFlags upd = UPD_SPECIAL_COUNT;
 		if (!oldCount)
 			// new mail status has changed (was 0 before)
@@ -297,7 +299,7 @@ BmMailFolder::RemoveSpecialFlagForMailRef(const BmString& key)
 	int32 oldCount = (int32)mSpecialMailRefSet.size();
 	mSpecialMailRefSet.erase(key);
 	int32 offset = (int32)mSpecialMailRefSet.size() - oldCount;
-	if (offset) {
+	if (offset && !mExcludedFromCounts) {
 		BmUpdFlags upd = UPD_SPECIAL_COUNT;
 		if (oldCount > 0 && mSpecialMailRefSet.empty())
 			// new mail status has changed (is 0 now)
@@ -307,6 +309,21 @@ BmMailFolder::RemoveSpecialFlagForMailRef(const BmString& key)
 		if (parent)
 			parent->BumpSpecialMailCountForSubfolders(offset);
 	}
+}
+
+void
+BmMailFolder::SetExcludedFromCounts(bool excluded)
+{
+	if (mExcludedFromCounts == excluded)
+		return;
+	mExcludedFromCounts = excluded;
+	int32 count = (int32)mSpecialMailRefSet.size();
+	if (!count)
+		return;
+	TheMailFolderList->TellModelItemUpdated(this, UPD_SPECIAL_COUNT | UPD_HAVE_SPECIAL_STATUS);
+	BmRef<BmMailFolder> parent(dynamic_cast<BmMailFolder*>(Parent().Get()));
+	if (parent)
+		parent->BumpSpecialMailCountForSubfolders(excluded ? -count : count);
 }
 
 /*------------------------------------------------------------------------------*\
@@ -410,11 +427,13 @@ BmMailFolder::UpdateName(const entry_ref& eref)
 			to be recreated
 \*------------------------------------------------------------------------------*/
 void
-BmMailFolder::RecreateCache()
+BmMailFolder::RecreateCache(bool recheckAttachments)
 {
 	BmRef<BmMailRefList> refList = MailRefList();
 	if (refList) {
 		refList->MarkCacheAsDirty();
+		if (recheckAttachments)
+			refList->RecheckAttachments();
 		refList->StartJobInNewThread();
 	}
 }
@@ -484,36 +503,35 @@ BmMailFolder::UpdateMailRef(const node_ref& nref)
 	CreateSubFolder( name)
 		-	creates a new sub-folder of the given name in this mail-folder
 \*------------------------------------------------------------------------------*/
-void
+bool
 BmMailFolder::CreateSubFolder(BmString name)
 {
 	BDirectory thisDir(&mEntryRef);
-	if (thisDir.InitCheck() == B_OK) {
-		thisDir.CreateDirectory(name.String(), NULL);
-	}
+	return thisDir.InitCheck() == B_OK && thisDir.CreateDirectory(name.String(), NULL) == B_OK;
 }
 
 /*------------------------------------------------------------------------------*\
 	Rename( newName)
 		-	rename this folder to the given name
 \*------------------------------------------------------------------------------*/
-void
+bool
 BmMailFolder::Rename(BmString newName)
 {
 	BEntry entry(EntryRefPtr());
-	if (entry.InitCheck() == B_OK) {
-		status_t err;
-		if ((err = entry.Rename(newName.String())) != B_OK)
-			BM_THROW_RUNTIME(BmString("Could not rename mail-folder\n\nError:") << strerror(err));
-	}
+	if (entry.InitCheck() != B_OK)
+		return false;
+	status_t err;
+	if ((err = entry.Rename(newName.String())) != B_OK)
+		BM_THROW_RUNTIME(BmString("Could not rename mail-folder\n\nError:") << strerror(err));
+	return true;
 }
 
 /*------------------------------------------------------------------------------*\
 	MoveToTrash()
 		-	moves this folder to the trash
 \*------------------------------------------------------------------------------*/
-void
+bool
 BmMailFolder::MoveToTrash()
 {
-	::MoveToTrash(EntryRefPtr(), 1);
+	return ::MoveToTrash(EntryRefPtr(), 1);
 }

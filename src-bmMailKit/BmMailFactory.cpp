@@ -16,6 +16,7 @@ using namespace regexx;
 #include "BmIdentity.h"
 #include "BmLogHandler.h"
 #include "BmMailFactory.h"
+#include "BmMailHtml.h"
 #include "BmMailHeader.h"
 #include "BmPrefs.h"
 #include "BmRosterBase.h"
@@ -72,9 +73,23 @@ BmMailFactory::CopyMailParts(BmRef<BmMail>& newMail, BmRef<BmMail>& oldMail, boo
 	// copy info about charset from old into new mail:
 	BmString charset = oldMail->DefaultCharset();
 	BmString quotedText;
-	int32 newLineLen
-		= QuoteText((selectedText.Length() || !textBody) ? selectedText : textBody->DecodedData(),
-			quotedText, ThePrefs->GetString("QuotingString"), ThePrefs->GetInt("MaxLineLen"));
+	BmString originalText = selectedText;
+	if (!originalText.Length()) {
+		if (textBody)
+			originalText = textBody->DecodedData();
+		else {
+			BmRef<BmBodyPart> htmlBody(oldBody->HtmlTextBody());
+			if (htmlBody) {
+				htmlBody->SuggestCharset(charset);
+				const BmString& html = htmlBody->DecodedData();
+				std::string text
+					= mailhtml::ToText(std::string(html.String(), size_t(html.Length())));
+				originalText.SetTo(text.data(), int32(text.size()));
+			}
+		}
+	}
+	int32 newLineLen = QuoteText(originalText, quotedText, ThePrefs->GetString("QuotingString"),
+		ThePrefs->GetInt("MaxLineLen"));
 	if (newTextBody) {
 		newBody->SetEditableText(
 			newTextBody->DecodedData() + "\n" + intro + "\n" + quotedText, charset);
@@ -82,7 +97,7 @@ BmMailFactory::CopyMailParts(BmRef<BmMail>& newMail, BmRef<BmMail>& oldMail, boo
 		newBody->SetEditableText(intro + "\n" + quotedText, charset);
 
 	newMail->BumpRightMargin(newLineLen);
-	if (withAttachments && oldBody->HasAttachments()) {
+	if (withAttachments && oldBody->HasPartsBesidesTextBody()) {
 		BmAutolockCheckGlobal lock(oldBody->ModelLocker());
 		if (!lock.IsLocked())
 			BM_THROW_RUNTIME(oldBody->ModelNameNC() << ": Unable to get lock");

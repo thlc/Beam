@@ -9,6 +9,8 @@
 #ifdef __HAIKU__
 #include <ControlLook.h>
 #endif
+#include <algorithm>
+
 #include <MenuBar.h>
 #include <MenuField.h>
 #include <PopUpMenu.h>
@@ -29,7 +31,8 @@ BmTextControl::BmTextControl(
 	const char* label, bool labelIsMenu, int32 fixedTextLen, int32 minTextLen)
 	: inherited(BRect(0, 0, 0, 0), NULL, labelIsMenu ? "" : label, NULL, NULL, B_FOLLOW_NONE),
 	  mLabelIsMenu(labelIsMenu),
-	  mTextView(static_cast<BTextView*>(ChildAt(0)))
+	  mTextView(static_cast<BTextView*>(ChildAt(0))),
+	  mMenuField(NULL)
 {
 	InitSize(label, fixedTextLen, minTextLen, NULL);
 }
@@ -42,7 +45,8 @@ BmTextControl::BmTextControl(
 	const char* label, BmMenuControllerBase* menu, int32 fixedTextLen, int32 minTextLen)
 	: inherited(BRect(0, 0, 0, 0), NULL, "", NULL, NULL, B_FOLLOW_NONE),
 	  mLabelIsMenu(true),
-	  mTextView(static_cast<BTextView*>(ChildAt(0)))
+	  mTextView(static_cast<BTextView*>(ChildAt(0))),
+	  mMenuField(NULL)
 {
 	InitSize(label, fixedTextLen, minTextLen, menu);
 }
@@ -66,6 +70,20 @@ BmTextControl::InitSize(
 	float divPos = 0;
 	if (label)
 		divPos = StringWidth(label) + (mLabelIsMenu ? 27 : 3);
+	if (mLabelIsMenu) {
+		float width, height;
+		GetPreferredSize(&width, &height);
+		float top = BeamOnDano ? 2 : 0;
+		mMenuField = new BMenuField(BRect(2, top, divPos, height), NULL, label, popup, true,
+			B_FOLLOW_NONE, B_WILL_DRAW);
+		mMenuField->SetDivider(0);
+		BMenuBar* menuBar = mMenuField->MenuBar();
+		float barWidth, barHeight;
+		menuBar->GetPreferredSize(&barWidth, &barHeight);
+		divPos = std::max(divPos, 2 + menuBar->Frame().left + barWidth + 2);
+		mMenuField->ResizeTo(divPos - 2, height - top);
+		AddChild(mMenuField);
+	}
 	inherited::SetDivider(divPos);
 	BFont font;
 	mTextView->GetFont(&font);
@@ -81,20 +99,6 @@ BmTextControl::InitSize(
 			ct_mpm = minimax(int(divPos + font.StringWidth("W") * 10), int(b.Height() + 4), 100000,
 				int(b.Height() + 4));
 	}
-	if (mLabelIsMenu) {
-		float width, height;
-		GetPreferredSize(&width, &height);
-		//		if (!popup)
-		//			popup = new BmMenuControllerBase( label, true, false);
-		if (BeamOnDano)
-			mMenuField = new BMenuField(BRect(2, 2, Divider(), height), NULL, label, popup, true,
-				B_FOLLOW_NONE, B_WILL_DRAW);
-		else
-			mMenuField = new BMenuField(BRect(2, 0, Divider(), height), NULL, label, popup, true,
-				B_FOLLOW_NONE, B_WILL_DRAW);
-		mMenuField->SetDivider(0);
-		AddChild(mMenuField);
-	}
 	SetModificationMessage(new BMessage(BM_TEXTFIELD_MODIFIED));
 }
 
@@ -108,6 +112,8 @@ BmTextControl::SetDivider(float divider)
 	float diff = divider - Divider();
 	ct_mpm.maxi.x += diff;
 	inherited::SetDivider(divider);
+	if (mMenuField)
+		mMenuField->ResizeTo(divider - 2, mMenuField->Frame().Height());
 }
 
 /*------------------------------------------------------------------------------*\

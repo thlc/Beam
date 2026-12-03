@@ -144,74 +144,6 @@ private:
 };
 
 /*------------------------------------------------------------------------------*\
-	BmPopperView
-		-	controls a specific POP3-connection
-\*------------------------------------------------------------------------------*/
-class BmPopperView : public BmJobStatusView {
-	typedef BmJobStatusView inherited;
-
-public:
-	// creator-func, c'tors and d'tor:
-	static BmPopperView* CreateInstance(const char* name, bool isAutoCheck);
-	BmPopperView(const char* name, bool isAutoCheck);
-	~BmPopperView();
-
-	// overrides of jobstatusview base:
-	void ResetController();
-	void UpdateModelView(BMessage* msg);
-	BmJobModel* CreateJobModel(BMessage* msg);
-
-	// overrides of controller base:
-	BHandler* GetControllerHandler() { return this; }
-
-private:
-	BStatusBar* mStatBar;
-	// shows current status of this connection
-	BStatusBar* mMailBar;
-	// shows number of mails handled by this connection
-	bool mHaveBeeped;
-	// have we indicated arrival of new mail?
-
-	// Hide copy-constructor and assignment:
-	BmPopperView(const BmPopperView&);
-	BmPopperView operator=(const BmPopperView&);
-};
-
-/*------------------------------------------------------------------------------*\
-	BmImapView
-		-	controls a specific IMAP-connection
-\*------------------------------------------------------------------------------*/
-class BmImapView : public BmJobStatusView {
-	typedef BmJobStatusView inherited;
-
-public:
-	// creator-func, c'tors and d'tor:
-	static BmImapView* CreateInstance(const char* name, bool isAutoCheck);
-	BmImapView(const char* name, bool isAutoCheck);
-	~BmImapView();
-
-	// overrides of jobstatusview base:
-	void ResetController();
-	void UpdateModelView(BMessage* msg);
-	BmJobModel* CreateJobModel(BMessage* msg);
-
-	// overrides of controller base:
-	BHandler* GetControllerHandler() { return this; }
-
-private:
-	BStatusBar* mStatBar;
-	// shows current status of this connection
-	BStatusBar* mMailBar;
-	// shows number of mails handled by this connection
-	bool mHaveBeeped;
-	// have we indicated arrival of new mail?
-
-	// Hide copy-constructor and assignment:
-	BmImapView(const BmImapView&);
-	BmImapView operator=(const BmImapView&);
-};
-
-/*------------------------------------------------------------------------------*\
 	BmSmtpView
 		-	controls a specific SMTP-connection
 \*------------------------------------------------------------------------------*/
@@ -259,7 +191,7 @@ private:
 			class (better: the one and only instance of this class).
 			For every requested connection a new interface is generated and
 			displayed, then the connections is executed by the corresponding
-			connection-object (for instance a BmPopper).
+			connection-object (for instance a BmImap).
 		-	connections and their interfaces are connected via the interface
 			defined between BmJobController and BmJobModel.
 \*------------------------------------------------------------------------------*/

@@ -15,7 +15,6 @@
 #include "split.hh"
 using namespace regexx;
 
-#include "ListSelectionAlert.h"
 #include "TextEntryAlert.h"
 
 #include "BeamApp.h"
@@ -71,41 +70,6 @@ BmGuiRoster::AskUserForPwd(const BmString& text, BmString& pwd)
 		if (buf.Length())
 			memset((char*)buf.String(), '*', buf.Length());
 		return true;
-	} else
-		return false;
-}
-
-/*------------------------------------------------------------------------------*\
-	()
-		-
-\*------------------------------------------------------------------------------*/
-bool
-BmGuiRoster::AskUserForPopAcc(const BmString& accName, BmString& popAccName)
-{
-	// ask user about password:
-	BmString text = BmString(
-						"Please select the POP3-account\nto be used "
-						"in authentication\nfor SMTP account <")
-					<< accName << ">:";
-	BList list;
-	BmAutolockCheckGlobal lock(TheRecvAccountList->ModelLocker());
-	if (!lock.IsLocked())
-		BM_THROW_RUNTIME(TheRecvAccountList->ModelNameNC() << ": Unable to get lock");
-	BmModelItemMap::const_iterator iter;
-	for (iter = TheRecvAccountList->begin(); iter != TheRecvAccountList->end(); ++iter) {
-		BmRecvAccount* acc = dynamic_cast<BmRecvAccount*>(iter->second.Get());
-		list.AddItem((void*)acc->Name().String());
-	}
-	ListSelectionAlert* alert
-		= new ListSelectionAlert("Receive account", text.String(), list, "", "Cancel", "OK");
-	alert->SetFeel(B_FLOATING_APP_WINDOW_FEEL);
-	alert->SetLook(B_FLOATING_WINDOW_LOOK);
-	alert->SetShortcut(0, B_ESCAPE);
-	char buf[128];
-	int32 result = alert->Go(buf, 128);
-	if (result == 1) {
-		popAccName = buf;
-		return popAccName.Length() > 0;
 	} else
 		return false;
 }
@@ -452,7 +416,7 @@ BmGuiRoster::AddCharsetMenu(BMenu* menu, BHandler* target, int32 msgType)
 void
 BmGuiRoster::RebuildLogMenu(BmMenuControllerBase* logMenu)
 {
-	const char* logNames[] = {"Beam", "Filter", "MailParser", NULL};
+	const char* logNames[] = {"Beamap", "Filter", "MailParser", NULL};
 	BMenuItem* old;
 	while ((old = logMenu->RemoveItem((int32)0)) != NULL)
 		delete old;

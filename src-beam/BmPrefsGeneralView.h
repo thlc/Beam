@@ -28,10 +28,11 @@ class BmPrefsGeneralView : public BmPrefsView {
 		BM_SHOW_TOOLTIPS_CHANGED = 'bmTC',
 		BM_MAKE_BEAM_STD_APP = 'bmBS',
 		BM_SELECT_MAILBOX = 'bmSM',
-		BM_SELECT_ICONBOX = 'bmSI',
+		BM_ICONSET_SELECTED = 'bmSI',
 		BM_WORKSPACE_SELECTED = 'bmWS',
 		BM_TOOLBAR_LABEL_SELECTED = 'bmTL',
-		BM_LISTVIEW_LIKE_TRACKER_CHANGED = 'bmLT'
+		BM_LISTVIEW_LIKE_TRACKER_CHANGED = 'bmLT',
+		BM_MAIL_VIEW_FORMAT_SELECTED = 'bmMF'
 	};
 
 public:
@@ -51,23 +52,26 @@ public:
 	void MessageReceived(BMessage* msg);
 
 	static const char* const MSG_WORKSPACE;
+	static const char* const MSG_ICON_PATH;
 
 private:
 	BmString MailboxButtonLabel();
-	BmString IconboxButtonLabel();
+	static int32 IconsetSize(const BmString& path);
+	static BmString IconsetLabel(const BmString& path);
+	void AddIconset(const BmString& path);
+	void MarkIconset();
 
 	BmCheckControl* mShowTooltipsControl;
 	BmCheckControl* mListviewLikeTrackerControl;
 	BmMenuControl* mWorkspaceControl;
 	BmMenuControl* mToolbarLabelControl;
+	BmMenuControl* mIconsetControl;
+	BmMenuControl* mMailViewFormatControl;
 
 	MButton* mMailboxButton;
 
 	BFilePanel* mMailboxPanel;
 
-	MButton* mIconboxButton;
-
-	BFilePanel* mIconboxPanel;
 
 	// Hide copy-constructor and assignment:
 	BmPrefsGeneralView(const BmPrefsGeneralView&);

@@ -39,6 +39,8 @@ public:
 	BmRef<BmListModelItem> RemoveMailRef(const BmString& key);
 	void UpdateMailRef(const BmString& key);
 	void MarkCacheAsDirty();
+	// the next rebuild of the cache also recomputes MAIL:has_attachment
+	inline void RecheckAttachments() { mRecheckAttachments = true; }
 	void StoreAndCleanup();
 
 	// overrides of list-model base:
@@ -66,6 +68,7 @@ private:
 	// the following members will NOT be archived at all:
 	BmWeakRef<BmMailFolder> mFolder;
 	bool mNeedsCacheUpdate;
+	bool mRecheckAttachments;
 	BmString mSettingsFileName;
 
 	// Hide copy-constructor and assignment:

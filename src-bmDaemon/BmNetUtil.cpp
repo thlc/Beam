@@ -14,7 +14,6 @@
 #include <netdb.h>
 #include <unistd.h>
 #if defined(BEAM_FOR_BONE) && !defined(BEAM_FOR_HAIKU)
-#include <bone_serial_ppp.h>
 #define GETHOSTNAME_OK 0
 #else
 #define GETHOSTNAME_OK 1
@@ -42,29 +41,4 @@ OwnDomain(BmString fqdn)
 			return fqdn;
 	} else
 		return "";
-}
-
-/*------------------------------------------------------------------------------*\
-	IsPPPRunning()
-		-	checks whether or not PPP-daemon is running
-\*------------------------------------------------------------------------------*/
-bool
-IsPPPRunning()
-{
-	bool running = false;
-#if defined(BEAM_FOR_BONE) && !defined(BEAM_FOR_HAIKU)
-	// the following has ruthlessly been ripped from the
-	// MailDaemonReplacement (MDR):
-	int s = socket(AF_INET, SOCK_DGRAM, 0);
-	bsppp_status_t status;
-	strcpy(status.if_name, "ppp0");
-	if (ioctl(s, BONE_SERIAL_PPP_GET_STATUS, &status, sizeof(status)) == 0) {
-		if (status.connection_status == BSPPP_CONNECTED)
-			running = true;
-	}
-	close(s);
-#else
-	running = (find_thread("tty_thread") > 0);
-#endif
-	return running;
 }

@@ -1,0 +1,14 @@
+SubDir TOP src-htmlview ;
+
+SubDirHdrs $(TOP) src-beam ;
+SubDirSysHdrs $(COMMON_FOLDER)/develop/headers ;
+SubDirSysHdrs $(COMMON_FOLDER)/develop/headers/private/netservices ;
+
+AddOn HtmlView
+	:
+		BmHtmlView.cpp
+	:
+		WebKitLegacy netservices bnetapi shared be $(STDC++LIB)
+	;
+
+MakeLocate HtmlView : [ FDirName $(DISTRO_DIR) add-ons ] ;

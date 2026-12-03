@@ -23,6 +23,8 @@ class BMessageRunner;
 class BmBodyPart;
 class BmBodyPartView;
 class BmMailRef;
+class BmBodyFormatSwitch;
+class BmHtmlBodyView;
 class BmMailViewContainer;
 class BmMailHeaderView;
 class BmMailRefView;
@@ -42,7 +44,9 @@ enum {
 	BM_MAILVIEW_SELECT_CHARSET = 'bmMe',
 	BM_MAILVIEW_COPY_URL = 'bmMf',
 	BM_MAILVIEW_HIGHLIGHT_SIG = 'bmMg',
-	BM_MAILVIEW_HIGHLIGHT_URL = 'bmMh'
+	BM_MAILVIEW_HIGHLIGHT_URL = 'bmMh',
+	BM_MAILVIEW_SHOWHTML = 'bmMi',
+	BM_MAILVIEW_SHOWPLAIN = 'bmMj'
 };
 
 /*------------------------------------------------------------------------------*\
@@ -107,6 +111,11 @@ public:
 	bool IsDisplayComplete();
 	//
 	void StartIncrementalSearch();
+	inline bool IsShowingHtml() const { return mHtmlActive; }
+	inline bool HasHtmlBody() const { return mHasHtmlBody; }
+	void ScrollHtmlPage(bool down);
+	// overrides of WrappingTextView base:
+	void CalculateVerticalOffset();
 
 	// overrides of BTextView base:
 	bool AcceptsDrop(const BMessage* msg);
@@ -145,7 +154,10 @@ protected:
 	void JobIsDone(bool completed);
 
 private:
-	void ShowMenu(BPoint point);
+	void ShowMenu(BPoint point, const char* htmlUrl = NULL);
+	void HideHtmlBody();
+	void UpdateFormatSwitch(bool show, bool html);
+	void CollectPlainParts(BmStringOBuf& displayBuf, BmBodyPart* bodyPart, BmBodyPart* skip);
 	BmTextRunIter TextRunInfoAt(int32 pos) const;
 
 	// will not be archived:
@@ -163,6 +175,11 @@ private:
 	bool mHaveMail;
 	BmString mParsingErrors;
 	int32 mIncrSearchPos;
+	BmHtmlBodyView* mHtmlBodyView;
+	int8 mHtmlChoice;  // -1: as preferred, 0: plain text, 1: HTML (for the current mail)
+	bool mHtmlActive;
+	bool mHasHtmlBody;
+	BmBodyFormatSwitch* mFormatSwitch;  // NULL when outbound
 
 	// will be archived:
 	BmString mFontName;
@@ -194,6 +211,9 @@ public:
 
 	// native methods:
 	void RedrawScrollbars();
+	// puts view between the caption and the horizontal scroll bar
+	// (shrinking the latter) or takes it out again
+	void ShowBottomView(BView* view, float width, bool show);
 
 private:
 	// Hide copy-constructor and assignment:

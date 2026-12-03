@@ -2,18 +2,18 @@
 resource app_flags B_SINGLE_LAUNCH;
 
 resource app_version {
-	major  = 1,
-	middle = 2,
-	minor  = 1,
+	major  = 2,
+	middle = 0,
+	minor  = 0,
 
 	variety = B_APPV_FINAL,
 	internal = 0,
 
-	short_info = "E-Mail application",
-	long_info = "BEware, another mailer!"
+	short_info = "2.0.0",
+	long_info = "Beamap: Beam with native IMAP"
 };
 
-resource app_signature "application/x-vnd.zooey-beam";
+resource app_signature "application/x-vnd.beamap";
 
 resource file_types message {
 	"types" = "text/x-email",

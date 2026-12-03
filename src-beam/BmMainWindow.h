@@ -23,6 +23,7 @@ class UserResizeSplitView;
 class BmLogWindow;
 class BmMailRefFilterControl;
 class BmMailRefViewFilterControl;
+class BmImapStatusView;
 
 class BmMainWindow : public BmWindow {
 	typedef BmWindow inherited;
@@ -85,6 +86,7 @@ private:
 	BmMailRefViewFilterControl* mMailRefViewFilterControl;
 
 	MMenuBar* mMainMenuBar;
+	BmImapStatusView* mImapStatusView;
 	static bool nIsAlive;
 
 	// Hide copy-constructor and assignment:

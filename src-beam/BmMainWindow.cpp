@@ -13,6 +13,9 @@
 #include <File.h>
 #include <InterfaceKit.h>
 #include <Message.h>
+
+#include <map>
+
 #include "BmString.h"
 
 #include <layout-all.h>
@@ -36,6 +39,8 @@
 #include "BmMenuControl.h"
 #include "BmMenuController.h"
 #include "BmMsgTypes.h"
+#include "BmImapSessionManager.h"
+#include "BmImapStatusView.h"
 #include "BmPrefs.h"
 #include "BmRecvAccount.h"
 #include "BmResources.h"
@@ -121,7 +126,8 @@ BmMainWindow::BmMainWindow()
 								  ? BMM_FORWARD_INLINE
 								  : BMM_FORWARD_ATTACHED;
 
-	MView* mOuterGroup = new VGroup(minimax(600, 200, 1E5, 1E5), CreateMenu(),
+	MView* mOuterGroup = new VGroup(minimax(600, 200, 1E5, 1E5),
+		CreateMenu(),
 		new BmToolbar(new HGroup(minimax(-1, -1, 1E5, -1),
 			mCheckButton = new BmToolbarButton("Check", width, height, new BMessage(BMM_CHECK_MAIL),
 				this, "Check for new mail", true),
@@ -208,7 +214,9 @@ BmMainWindow::~BmMainWindow()
 MMenuBar*
 BmMainWindow::CreateMenu()
 {
-	mMainMenuBar = new MMenuBar();
+	BmStatusMenuBar* menuBar = new BmStatusMenuBar();
+	mImapStatusView = menuBar->StatusView();
+	mMainMenuBar = menuBar;
 	BMenu* menu = NULL;
 	BmMenuController* subMenu;
 	// File
@@ -227,9 +235,9 @@ BmMainWindow::CreateMenu()
 	menu->AddItem(new BmMenuController("Show log", this, new BMessage(BMM_SHOW_LOGFILE),
 		&BmGuiRosterBase::RebuildLogMenu, BM_MC_MOVE_RIGHT));
 	menu->AddSeparatorItem();
-	menu->AddItem(CreateMenuItem("About Beam" B_UTF8_ELLIPSIS, B_ABOUT_REQUESTED));
+	menu->AddItem(CreateMenuItem("About Beamap" B_UTF8_ELLIPSIS, B_ABOUT_REQUESTED));
 	menu->AddSeparatorItem();
-	menu->AddItem(CreateMenuItem("Quit Beam", B_QUIT_REQUESTED));
+	menu->AddItem(CreateMenuItem("Quit Beamap", B_QUIT_REQUESTED));
 	mMainMenuBar->AddItem(menu);
 
 	// Edit
@@ -267,6 +275,7 @@ BmMainWindow::CreateMenu()
 	menu->AddSeparatorItem();
 	menu->AddItem(CreateMenuItem("Toggle header mode", BMM_SWITCH_HEADER));
 	menu->AddItem(CreateMenuItem("Show raw message", BMM_SWITCH_RAW));
+	menu->AddItem(CreateMenuItem("Toggle HTML view", BMM_SWITCH_HTML));
 	mMainMenuBar->AddItem(menu);
 
 	// Help
@@ -323,6 +332,7 @@ BmMainWindow::BeginLife()
 		mMainMenuBar->FindItem(BMM_RECACHE_MAILFOLDER)->SetTarget(mMailFolderView);
 		mMainMenuBar->FindItem(BMM_PAGE_SETUP)->SetTarget(beamApp);
 		mMainMenuBar->FindItem(BMM_SWITCH_RAW)->SetTarget(mMailView);
+		mMainMenuBar->FindItem(BMM_SWITCH_HTML)->SetTarget(mMailView);
 		mMainMenuBar->FindItem(BMM_SWITCH_RAW)->SetMarked(mMailView->ShowRaw());
 		mMainMenuBar->FindItem(BMM_SWITCH_HEADER)->SetTarget((BHandler*)mMailView->HeaderView());
 
@@ -365,6 +375,16 @@ BmMainWindow::MessageReceived(BMessage* msg)
 	try {
 		static int32 jobNum = 1;
 		switch (msg->what) {
+			case BM_IMAP_STATUS:
+			{
+				int32 state = msg->FindInt32("bm:state");
+				if (state == imap::Session::IDLE || state == imap::Session::WAITING)
+					// the server's special-use folders are known now
+					TheMailFolderList->UpdateCountExclusionsAsync();
+				mImapStatusView->SetStatus(
+					msg->FindString("bm:account"), state, msg->FindString("bm:text"));
+				break;
+			}
 			case BMM_NEW_MAIL:
 			case BMM_CHECK_MAIL:
 			case BMM_CHECK_ALL:
@@ -379,6 +399,7 @@ BmMainWindow::MessageReceived(BMessage* msg)
 			}
 			case BMM_MOVE:
 			case BMM_MARK_AS:
+			case BMM_TOGGLE_FLAGGED:
 			case BMM_PRINT:
 			case BMM_REDIRECT:
 			case BMM_REPLY:
@@ -610,4 +631,5 @@ BmMainWindow::MailViewChanged(bool hasMail)
 	item->SetMarked(mMailView->ShowRaw());
 	item = mMainMenuBar->FindItem(BMM_SWITCH_HEADER);
 	item->SetEnabled(hasMail);
+	mMainMenuBar->FindItem(BMM_SWITCH_HTML)->SetEnabled(hasMail);
 }

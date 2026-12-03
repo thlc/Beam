@@ -12,9 +12,11 @@
 #include "BmBasics.h"
 #include "BmFilter.h"
 #include "BmFilterChain.h"
+#include "BmImapBridge.h"
 #include "BmLogHandler.h"
 #include "BmMail.h"
 #include "BmMailFilter.h"
+#include "BmMailFolder.h"
 #include "BmMailHeader.h"
 #include "BmRecvAccount.h"
 #include "BmSmtpAccount.h"
@@ -156,8 +158,11 @@ BmMailFilter::Execute(BmMail* mail)
 
 	BmRef<BmListModelItem> accItem = TheRecvAccountList->FindItemByKey(mail->AccountName());
 	BmRecvAccount* recvAcc = dynamic_cast<BmRecvAccount*>(accItem.Get());
-	if (!mail->Outbound() && recvAcc) {
-		// set default folder for this mail according to its receiving account
+	if (!mail->Outbound() && recvAcc && !mail->DestFolderName().Length()) {
+		// set default folder for this mail according to its receiving account,
+		// but only if no destination has been set already (e.g. IMAP's
+		// per-folder mapping, which must survive filter execution unless a
+		// filter explicitly reroutes the mail):
 		mail->SetDestFolderName(recvAcc->HomeFolder());
 	}
 
@@ -259,6 +264,9 @@ BmMailFilter::Execute(BmMail* mail)
 		needToStore = true;
 	}
 	BmString newFolderName = msgContext.GetString("FolderName");
+	BmImapJunkMove junkMove;
+	bool toJunk = !mExecuteInMem && newFolderName == BmMailFolder::SPAM_FOLDER_NAME
+				  && BmImapSpamToJunk(mail, newFolderName, junkMove);
 	if (newFolderName.Length()) {
 		if (mail->SetDestFolderName(newFolderName)) {
 			if (!needToStore && !mExecuteInMem) {
@@ -275,6 +283,8 @@ BmMailFilter::Execute(BmMail* mail)
 		BM_LOG3(BM_LogFilter, "Filtering has changed something, so mail will be stored now.");
 		mail->Store();
 	}
+	if (toJunk)
+		BmImapQueueJunkMove(junkMove);
 }
 
 /*------------------------------------------------------------------------------*\

@@ -46,19 +46,22 @@ public:
 	void BumpSpecialMailCountForSubfolders(int32 offset = 1);
 	bool HasSpecialMail() const
 	{
-		return mSpecialMailRefSet.size() > 0 || mSpecialMailCountForSubfolders > 0;
+		return SpecialMailCount() > 0 || mSpecialMailCountForSubfolders > 0;
 	}
+	// Trash and spam folders: their new mails are not counted
+	void SetExcludedFromCounts(bool excluded);
+	inline bool ExcludedFromCounts() const { return mExcludedFromCounts; }
 	bool HasSpecialMailInSubfolders() const { return mSpecialMailCountForSubfolders > 0; }
 	bool CheckIfModifiedSinceLastTime();
 	bool CheckIfModifiedSince(time_t when, time_t* storeNewModTime = NULL);
-	void RecreateCache();
+	void RecreateCache(bool recheckAttachments = false);
 	void AddMailRef(entry_ref& eref, struct stat& st);
 	void RemoveMailRef(const node_ref& nref);
 	void UpdateMailRef(const node_ref& nref);
 	void UpdateName(const entry_ref& eref);
-	void CreateSubFolder(BmString name);
-	void Rename(BmString newName);
-	void MoveToTrash();
+	bool CreateSubFolder(BmString name);
+	bool Rename(BmString newName);
+	bool MoveToTrash();
 	bool IsOutbound();
 	bool Exists() const;
 
@@ -73,7 +76,10 @@ public:
 	inline const entry_ref& EntryRef() const { return mEntryRef; }
 	inline const entry_ref* EntryRefPtr() const { return &mEntryRef; }
 	inline const node_ref& NodeRef() const { return mNodeRef; }
-	inline const size_t SpecialMailCount() const { return mSpecialMailRefSet.size(); }
+	inline const size_t SpecialMailCount() const
+	{
+		return mExcludedFromCounts ? 0 : mSpecialMailRefSet.size();
+	}
 	inline const int32 SpecialMailCountForSubfolders() const
 	{
 		return mSpecialMailCountForSubfolders;
@@ -143,6 +149,7 @@ protected:
 	// the following members will NOT be archived at all:
 	SpecialMailRefSet mSpecialMailRefSet;
 	int32 mSpecialMailCountForSubfolders;
+	bool mExcludedFromCounts;
 	BmString mName;
 
 	static BLocker nRefListLocker;

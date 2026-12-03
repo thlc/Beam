@@ -41,6 +41,7 @@ public:
 
 private:
 	void FetchOwnFQDN();
+	void ImportBeamSettings(const char* settingsDir);
 
 	BDirectory mMailCacheFolder;
 	BDirectory mStateInfoFolder;

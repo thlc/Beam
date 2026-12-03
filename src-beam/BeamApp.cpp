@@ -9,6 +9,10 @@
 #include <algorithm>
 
 #include <Alert.h>
+
+#include <map>
+#include <thread>
+#include <vector>
 #include <Beep.h>
 #include <Deskbar.h>
 #include <Roster.h>
@@ -21,6 +25,7 @@ using namespace regexx;
 #include "ImageAboutWindow.h"
 
 #include "BeamApp.h"
+#include "BmHtmlRendererLoader.h"
 #include "BmBasics.h"
 #include "BmBodyPartView.h"
 #include "BmBusyView.h"
@@ -32,6 +37,9 @@ using namespace regexx;
 #include "BmGuiRoster.h"
 #include "BmIdentity.h"
 #include "BmImapAccount.h"
+#include "BmImapActions.h"
+#include "BmImapBridge.h"
+#include "BmImapSessionManager.h"
 #include "BmJobStatusWin.h"
 #include "BmLogHandler.h"
 #include "BmMailEditWin.h"
@@ -44,9 +52,7 @@ using namespace regexx;
 #include "BmMailViewWin.h"
 #include "BmMainWindow.h"
 #include "BmMsgTypes.h"
-#include "BmNetUtil.h"
 #include "BmPeople.h"
-#include "BmPopAccount.h"
 #include "BmPrefs.h"
 #include "BmPrefsWin.h"
 #include "BmRecvAccount.h"
@@ -138,7 +144,7 @@ MarkMailsAs(void* data)
 			if (hasAdvanced) {
 				BmString s(
 					"Some of the selected messages are not new."
-					"\n\nShould Beam mark only the new messages "
+					"\n\nShould Beamap mark only the new messages "
 					"as being read?");
 				BAlert* alert = new BAlert("Set mail status", s.String(), "Cancel",
 					"Set status of all messages", "Set status of new messages only",
@@ -172,6 +178,50 @@ MarkMailsAs(void* data)
 		// now tell sending ref-view that we are finished:
 		if (sendingRefView.IsValid())
 			sendingRefView.SendMessage(BMM_UNSET_BUSY);
+	}
+	delete refVect;
+	// freeing all references to mailrefs contained in vector
+	delete msg;
+	return B_OK;
+}
+
+/*------------------------------------------------------------------------------*\
+	ToggleMailsFlagged( msg)
+		-	toggles the \Flagged-equivalent state for all mailref's contained
+			in the given message: if any of them is not yet flagged, all get
+			flagged; if all are already flagged, all get unflagged.
+		-	this is a thread-entry func.
+\*------------------------------------------------------------------------------*/
+static int32
+ToggleMailsFlagged(void* data)
+{
+	BMessage* msg = static_cast<BMessage*>(data);
+	if (!msg)
+		return B_OK;
+	BmMailRefVect* refVect = NULL;
+	msg->FindPointer(BeamApplication::MSG_MAILREF_VECT, (void**)&refVect);
+	if (refVect) {
+		bool allFlagged = true;
+		BmMailRefVect::iterator iter;
+		for (iter = refVect->begin(); iter != refVect->end(); ++iter) {
+			if (!iter->Get()->IsFlagged()) {
+				allFlagged = false;
+				break;
+			}
+		}
+		bool newFlagged = !allFlagged;
+		BmMailRef* mailRef;
+		int i = 0;
+		for (iter = refVect->begin(); !beamApp->IsQuitting() && iter != refVect->end(); ++iter) {
+			mailRef = iter->Get();
+			BM_LOG(BM_LogApp, BmString("setting mail <")
+								  << mailRef->TrackerName() << "> flagged to "
+								  << (newFlagged ? "true" : "false"));
+			mailRef->SetFlagged(newFlagged);
+			if (++i % 100 == 0)
+				snooze(500 * 1000);
+			// give mail monitor a chance to catch up...
+		}
 	}
 	delete refVect;
 	// freeing all references to mailrefs contained in vector
@@ -268,13 +318,43 @@ TrashMails(void* data)
 		BmMailRef* mailRef;
 		BmMailRefVect::iterator iter;
 		int32 index = 0;
+		// mails of IMAP accounts go into the account's Trash mailbox, the
+		// rest (and mails already in an IMAP Trash) into the system's trash
+		std::map<BmString, std::vector<entry_ref> > imapTrash;
 		for (iter = refVect->begin(); !beamApp->IsQuitting() && iter != refVect->end(); ++iter) {
 			mailRef = iter->Get();
-			refs[index++] = mailRef->EntryRef();
+			BmImapMailInfo info;
+			BmReadImapMailInfo(mailRef->EntryRef(), info);
+			BmString trashFolder = BmImapTrashFolderFor(info);
+			if (trashFolder.Length() && TheMailFolderList->FindMailFolderBySubPath(trashFolder))
+				imapTrash[trashFolder].push_back(mailRef->EntryRef());
+			else {
+				BmImapMailDeleted(info);
+				refs[index++] = mailRef->EntryRef();
+			}
 		}
 		if (!beamApp->IsQuitting())
 			MoveToTrash(refs, index);
 		delete[] refs;
+
+		static int trashJobNum = 1;
+		std::map<BmString, std::vector<entry_ref> >::const_iterator t;
+		for (t = imapTrash.begin(); !beamApp->IsQuitting() && t != imapTrash.end(); ++t) {
+			BmRef<BmMailFolder> folder = TheMailFolderList->FindMailFolderBySubPath(t->first);
+			if (!folder)
+				continue;
+			BMessage moveMsg(BM_JOBWIN_MOVEMAILS);
+			moveMsg.AddString(BmJobModel::MSG_JOB_NAME,
+				(BmString("Trash ") << trashJobNum++).String());
+			moveMsg.AddString(BmJobModel::MSG_MODEL, folder->Key().String());
+			entry_ref* moveRefs = new entry_ref[t->second.size()];
+			for (size_t i = 0; i < t->second.size(); ++i)
+				moveRefs[i] = t->second[i];
+			// message takes ownership of the refs-array:
+			moveMsg.AddPointer(BmMailMover::MSG_REFS, (void*)moveRefs);
+			moveMsg.AddInt32(BmMailMover::MSG_REF_COUNT, (int32)t->second.size());
+			TheJobStatusWin->PostMessage(&moveMsg);
+		}
 
 		// now tell sending ref-view that we are finished:
 		if (sendingRefView.IsValid())
@@ -403,7 +483,7 @@ ForwardMails(void* data)
 		// first step, ask user about how to forward multiple messages:
 		BmString s(
 			"You have selected more than one message.\n\n"
-			"Should Beam join the message-bodies into one "
+			"Should Beamap join the message-bodies into one "
 			"single mail and forward that or would you prefer "
 			"to keep the messages separate?");
 		BAlert* alert = new BAlert("Forwarding multiple mails", s.String(), "Cancel",
@@ -459,7 +539,7 @@ ReplyToMails(void* data)
 		// first step, ask user about how to forward multiple messages:
 		BmString s(
 			"You have selected more than one message.\n\n"
-			"Should Beam join the message-bodies into one "
+			"Should Beamap join the message-bodies into one "
 			"single mail and reply to that or would you prefer "
 			"to keep the messages separate?");
 		BAlert* alert = new BAlert("Replying to multiple mails", s.String(), "Keep separate",
@@ -606,9 +686,9 @@ BeamApplication* beamApp = NULL;
 
 static const char* BM_BEEP_EVENT = "New E-mail";
 
-const char* BM_APP_SIG = "application/x-vnd.zooey-beam";
+const char* BM_APP_SIG = "application/x-vnd.beamap";
 const char* BM_TEST_APP_SIG = "application/x-vnd.zooey-testbeam";
-const char* const BM_DeskbarItemName = "Beam_DeskbarItem";
+const char* const BM_DeskbarItemName = "Beamap_DeskbarItem";
 
 const char* const BeamApplication::MSG_MAILREF_VECT = "bm:mrefv";
 const char* const BeamApplication::MSG_STATUS = "bm:status";
@@ -660,7 +740,6 @@ BeamApplication::BeamApplication(const char* sig)
 		TheSignatureList->AddForeignKey(BmIdentity::MSG_SIGNATURE_NAME, TheIdentityList.Get());
 		TheFilterChainList->AddForeignKey(
 			BmRecvAccount::MSG_FILTER_CHAIN, TheRecvAccountList.Get());
-		TheRecvAccountList->AddForeignKey(BmSmtpAccount::MSG_ACC_FOR_SAP, TheSmtpAccountList.Get());
 		TheMailFolderList->AddForeignKey(BmRecvAccount::MSG_HOME_FOLDER, TheRecvAccountList.Get());
 		TheMailFolderList->AddForeignKey(BmFilterAddon::FK_FOLDER, TheFilterList.Get());
 		TheIdentityList->AddForeignKey(BmFilterAddon::FK_IDENTITY, TheFilterList.Get());
@@ -706,6 +785,7 @@ BeamApplication::BeamApplication(const char* sig)
 \*------------------------------------------------------------------------------*/
 BeamApplication::~BeamApplication()
 {
+	BmHtmlRendererLoader::Shutdown();
 	RemoveDeskbarItem();
 	ThePeopleMonitor = NULL;
 	TheStoredActionFlusher = NULL;
@@ -789,6 +869,21 @@ BeamApplication::Run()
 		BM_LOG(BM_LogApp, BmString("Showing main window."));
 		TheMainWindow->Show();
 
+		TheImapSessionManager = new BmImapSessionManager();
+		TheImapSessionManager->SetStatusTarget(BMessenger(TheMainWindow));
+		TheImapBridge = TheImapSessionManager;
+		// sessions need the account list and the folder list to be loaded:
+		std::thread([]() {
+			for (int i = 0; i < 300; ++i) {
+				if (TheRecvAccountList->InitCheck() == B_OK && TheMailFolderList->InitCheck() == B_OK
+					&& TheMailFolderList->TopFolder())
+					break;
+				snooze(100 * 1000);
+			}
+			TheImapSessionManager->StartAll();
+			TheMailFolderList->UpdateCountExclusions();
+		}).detach();
+
 		tid = inherited::Run();
 
 		ThePrefs->Store();
@@ -831,7 +926,7 @@ BeamApplication::InstallDeskbarItem()
 			int32 id;
 			appInfo.ref.set_name(BM_DeskbarItemName);
 			if ((res = mDeskbar.AddItem(&appInfo.ref, &id)) != B_OK) {
-				BM_SHOWERR(BmString("Unable to install Beam_DeskbarItem (")
+				BM_SHOWERR(BmString("Unable to install Beamap_DeskbarItem (")
 						   << BM_DeskbarItemName << ").\nError: \n\t" << strerror(res));
 			} else
 				mDeskbarItemIsOurs = true;
@@ -888,6 +983,13 @@ BeamApplication::QuitRequested()
 			TheMailMonitor->UnlockLooper();
 			mIsQuitting = false;
 		} else {
+			if (TheImapSessionManager) {
+				// sessions may wait for the mail monitor, don't hold its lock
+				TheMailMonitor->UnlockLooper();
+				TheImapBridge = NULL;
+				TheImapSessionManager->StopAll();
+				TheMailMonitor->LockLooper();
+			}
 			TheStoredActionFlusher->Quit();
 			TheMailMonitor->Quit();
 			for (int32 i = count - 1; i >= 0; --i) {
@@ -998,7 +1100,11 @@ BeamApplication::MessageReceived(BMessage* msg)
 {
 	try {
 		switch (msg->what) {
-			case BM_JOBWIN_POP:
+			case BmHtmlRendererLoader::BM_HTML_RENDERER_CREATE:
+			{
+				BmHtmlRendererLoader::HandleCreateRequest(msg);
+				break;
+			}
 			case BM_JOBWIN_IMAP:
 			case BMM_CHECK_MAIL:
 			{
@@ -1011,17 +1117,9 @@ BeamApplication::MessageReceived(BMessage* msg)
 					BM_LOG(BM_LogApp, BmString("RecvAccount ")
 										  << key << " asks to check mail "
 										  << (isAutoCheck ? "(auto)" : "(manual)"));
-					if (!isAutoCheck || !ThePrefs->GetBool("AutoCheckOnlyIfPPPRunning", true)
-						|| IsPPPRunning()) {
-						BM_LOG(
-							BM_LogApp, BmString("RecvAccount ") << key << ": mail is checked now");
-						TheRecvAccountList->CheckMailFor(key, isAutoCheck);
-						if (!isAutoCheck && ThePrefs->GetBool("SendPendingMailsOnCheck", true))
-							TheSmtpAccountList->SendPendingMails();
-					} else
-						BM_LOG(BM_LogApp, BmString("RecvAccount ")
-											  << key
-											  << ": mail is not checked (PPP isn't running)");
+					TheRecvAccountList->CheckMailFor(key, isAutoCheck);
+					if (!isAutoCheck && ThePrefs->GetBool("SendPendingMailsOnCheck", true))
+						TheSmtpAccountList->SendPendingMails();
 				} else {
 					TheRecvAccountList->CheckMail(false);
 					if (ThePrefs->GetBool("SendPendingMailsOnCheck", true))
@@ -1104,6 +1202,12 @@ BeamApplication::MessageReceived(BMessage* msg)
 				SlaveHandler.Run("Msg-Marker", MarkMailsAs, msg);
 				break;
 			}
+			case BMM_TOGGLE_FLAGGED:
+			{
+				DetachCurrentMessage();
+				SlaveHandler.Run("Msg-Flagger", ToggleMailsFlagged, msg);
+				break;
+			}
 			case BMM_MOVE:
 			{
 				DetachCurrentMessage();
@@ -1172,6 +1276,14 @@ BeamApplication::MessageReceived(BMessage* msg)
 					BEntry entry(ThePrefs->GetString("MailboxPath").String(), true);
 					if (entry.GetRef(&mboxRef) == B_OK) {
 						reply.AddRef("mbox", &mboxRef);
+						BmString mboxPath = ThePrefs->GetString("MailboxPath");
+						std::vector<BmString> excluded = TheMailFolderList->CountExclusions();
+						for (size_t i = 0; i < excluded.size(); ++i) {
+							entry_ref ref;
+							BEntry folder((mboxPath + "/" + excluded[i]).String());
+							if (folder.Exists() && folder.GetRef(&ref) == B_OK)
+								reply.AddRef("excluded", &ref);
+						}
 						msg->SendReply(&reply, (BHandler*)NULL, 1000000);
 					}
 				}
@@ -1301,9 +1413,9 @@ void
 BeamApplication::AboutRequested()
 {
 	ImageAboutWindow* aboutWin
-		= new ImageAboutWindow("About Beam", "Beam", TheResources->IconByName("AboutIcon")->bitmap,
-			15, "BEware, Another Mailer\n(c) Oliver Tappe, Berlin, Germany", "",
-			"https://github.com/HaikuArchives/Beam",
+		= new ImageAboutWindow("About Beamap", "Beamap", TheResources->IconByName("AboutIcon")->bitmap,
+			15, "BEware, Another Mailer\n(c) Oliver Tappe, Berlin, Germany\n\nBeamap fork by Thomas Lecomte,\nwith the help of Claude Opus", "",
+			"https://github.com/thlc/Beamap",
 			"\n\n\n\n\n\n\nBeam makes use of the following Software:\n\
 \n\
 	Libiconv, by Bruno Haible\n\

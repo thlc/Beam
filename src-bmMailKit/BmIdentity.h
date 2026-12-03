@@ -185,6 +185,7 @@ public:
 	const BmString SettingsFileName();
 	void InstantiateItem(BMessage* archive);
 	void InstantiateItems(BMessage* archive);
+	void RemoveItemFromList(BmListModelItem* item);
 	status_t Archive(BMessage* archive, bool deep = true) const;
 	int16 ArchiveVersion() const { return nArchiveVersion; }
 

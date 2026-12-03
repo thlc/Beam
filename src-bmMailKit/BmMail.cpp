@@ -35,20 +35,20 @@ using namespace BmEncoding;
 #undef BM_LOGNAME
 #define BM_LOGNAME "MailParser"
 
-const char* BM_MAIL_ATTR_NAME = B_MAIL_ATTR_NAME;
-const char* BM_MAIL_ATTR_STATUS = B_MAIL_ATTR_STATUS;
-const char* BM_MAIL_ATTR_PRIORITY = B_MAIL_ATTR_PRIORITY;
-const char* BM_MAIL_ATTR_TO = B_MAIL_ATTR_TO;
-const char* BM_MAIL_ATTR_CC = B_MAIL_ATTR_CC;
-const char* BM_MAIL_ATTR_FROM = B_MAIL_ATTR_FROM;
-const char* BM_MAIL_ATTR_SUBJECT = B_MAIL_ATTR_SUBJECT;
-const char* BM_MAIL_ATTR_REPLY = B_MAIL_ATTR_REPLY;
-const char* BM_MAIL_ATTR_WHEN = B_MAIL_ATTR_WHEN;
-const char* BM_MAIL_ATTR_FLAGS = B_MAIL_ATTR_FLAGS;
-const char* BM_MAIL_ATTR_RECIPIENTS = B_MAIL_ATTR_RECIPIENTS;
-const char* BM_MAIL_ATTR_MIME = B_MAIL_ATTR_MIME;
-const char* BM_MAIL_ATTR_HEADER = B_MAIL_ATTR_HEADER;
-const char* BM_MAIL_ATTR_CONTENT = B_MAIL_ATTR_CONTENT;
+const char* BM_MAIL_ATTR_NAME = "MAIL:name";
+const char* BM_MAIL_ATTR_STATUS = "MAIL:status";
+const char* BM_MAIL_ATTR_PRIORITY = "MAIL:priority";
+const char* BM_MAIL_ATTR_TO = "MAIL:to";
+const char* BM_MAIL_ATTR_CC = "MAIL:cc";
+const char* BM_MAIL_ATTR_FROM = "MAIL:from";
+const char* BM_MAIL_ATTR_SUBJECT = "MAIL:subject";
+const char* BM_MAIL_ATTR_REPLY = "MAIL:reply";
+const char* BM_MAIL_ATTR_WHEN = "MAIL:when";
+const char* BM_MAIL_ATTR_FLAGS = "MAIL:flags";
+const char* BM_MAIL_ATTR_RECIPIENTS = "MAIL:recipients";
+const char* BM_MAIL_ATTR_MIME = "MAIL:mime";
+const char* BM_MAIL_ATTR_HEADER = "MAIL:header_length";
+const char* BM_MAIL_ATTR_CONTENT = "MAIL:content_length";
 const char* BM_MAIL_ATTR_ATTACHMENTS = "MAIL:has_attachment";
 const char* BM_MAIL_ATTR_ACCOUNT = "MAIL:account";
 //
@@ -59,6 +59,8 @@ const char* BM_MAIL_ATTR_IDENTITY = "MAIL:beam/identity";
 const char* BM_MAIL_ATTR_MARGIN = "MAIL:beam/margin";
 const char* BM_MAIL_ATTR_WHEN_CREATED = "MAIL:beam/when-created";
 const char* BM_MAIL_ATTR_IMAP_UID = "MAIL:beam/imap-uid";
+const char* BM_MAIL_ATTR_IMAP_FOLDER = "MAIL:beam/imap-folder";
+const char* BM_MAIL_ATTR_FLAGGED = "MAIL:beam/flagged";
 
 const char* BM_FIELD_BCC = "Bcc";
 const char* BM_FIELD_CC = "Cc";
@@ -152,6 +154,7 @@ BmMail::BmMail(bool outbound)
 	  mMailRef(NULL),
 	  mHeader(NULL),
 	  mBody(NULL),
+	  mFlagged(false),
 	  mInitCheck(B_NO_INIT),
 	  mOutbound(outbound),
 	  mRightMargin(ThePrefs->GetInt("MaxLineLen")),
@@ -184,6 +187,7 @@ BmMail::BmMail(const BmString& msgText, const BmString account)
 	  mHeader(NULL),
 	  mBody(NULL),
 	  mMailRef(NULL),
+	  mFlagged(false),
 	  mInitCheck(B_NO_INIT),
 	  mOutbound(false),
 	  mRightMargin(ThePrefs->GetInt("MaxLineLen")),
@@ -208,6 +212,7 @@ BmMail::BmMail(BmMailRef* ref)
 	  mHeader(NULL),
 	  mBody(NULL),
 	  mMailRef(ref),
+	  mFlagged(false),
 	  mInitCheck(B_NO_INIT),
 	  mOutbound(false),
 	  mRightMargin(ThePrefs->GetInt("MaxLineLen")),
@@ -366,6 +371,8 @@ BmMail::StartJob()
 		BM_LOG2(BM_LogMailParse, BmString("initializing BmMail from msgtext"));
 		mIdentityName = mMailRef->Identity();
 		mImapUID = mMailRef->ImapUID();
+		mImapFolder = mMailRef->ImapFolder();
+		mFlagged = mMailRef->IsFlagged();
 		SetTo(mailText, mMailRef->Account());
 		BM_LOG2(BM_LogMailParse, BmString("Done, mail is initialized"));
 	} catch (BM_error& e) {
@@ -560,14 +567,19 @@ BmMail::StoreAttributes(BNode& mailNode, const BmString& status, bigtime_t whenC
 		mIdentityName.Length() + 1);
 	mailNode.WriteAttr(
 		BM_MAIL_ATTR_IMAP_UID, B_STRING_TYPE, 0, mImapUID.String(), mImapUID.Length() + 1);
+	mailNode.WriteAttr(BM_MAIL_ATTR_IMAP_FOLDER, B_STRING_TYPE, 0, mImapFolder.String(),
+		mImapFolder.Length() + 1);
+	mailNode.WriteAttr(BM_MAIL_ATTR_FLAGGED, B_BOOL_TYPE, 0, &mFlagged, sizeof(bool));
 	//
 	if (mOutbound) {
-		// write MAIL:flags in order to cooperate nicely with MDR:
+		// MAIL:flags values as defined by Haiku's mail_daemon (E-mail.h), kept
+		// so other mail tools interpret Beam's outbound mails correctly:
+		enum { MAIL_FLAG_PENDING = 1, MAIL_FLAG_SENT = 2, MAIL_FLAG_SAVE = 4 };
 		int32 flags = 0;
 		if (status == BM_MAIL_STATUS_PENDING)
-			flags = B_MAIL_PENDING | B_MAIL_SAVE;
+			flags = MAIL_FLAG_PENDING | MAIL_FLAG_SAVE;
 		else if (status == BM_MAIL_STATUS_SENT)
-			flags = B_MAIL_SENT;
+			flags = MAIL_FLAG_SENT;
 		mailNode.WriteAttr(BM_MAIL_ATTR_FLAGS, B_INT32_TYPE, 0, &flags, sizeof(int32));
 	}
 	//
@@ -805,6 +817,29 @@ BmMail::HasAttachments() const
 		return mBody->HasAttachments();
 	else
 		return false;
+}
+
+/*------------------------------------------------------------------------------*	UpdateAttachmentAttribute()
+		-	rewrites MAIL:has_attachment when the stored value (written by an
+			older rule, or another mailer) differs from HasAttachments()
+\*------------------------------------------------------------------------------*/
+void
+BmMail::UpdateAttachmentAttribute()
+{
+	if (!mMailRef || !mBody || InitCheck() != B_OK)
+		return;
+	bool hasAttachments = HasAttachments();
+	if (mMailRef->HasAttachments() == hasAttachments)
+		return;
+	entry_ref eref = mMailRef->EntryRef();
+	BNode node(&eref);
+	if (node.InitCheck() != B_OK)
+		return;
+	int32 value = hasAttachments;
+	node.WriteAttr(BM_MAIL_ATTR_ATTACHMENTS, B_INT32_TYPE, 0, &value, sizeof(value));
+	// the Scooby attribute would keep the icon
+	node.RemoveAttr("MAIL:attachment");
+	mMailRef->ResyncFromDisk();
 }
 
 /*------------------------------------------------------------------------------*\
@@ -1189,6 +1224,37 @@ BmMail::MarkAs(const char* status)
 										  "Result: ")
 								 << strerror(err));
 			mailNode.WriteAttr(BM_MAIL_ATTR_STATUS, B_STRING_TYPE, 0, status, strlen(status) + 1);
+		}
+	} catch (BM_error& e) {
+		BM_SHOWERR(e.what());
+	}
+}
+
+/*------------------------------------------------------------------------------*\
+	SetFlagged()
+		-
+\*------------------------------------------------------------------------------*/
+void
+BmMail::SetFlagged(bool b)
+{
+	if (InitCheck() != B_OK)
+		return;
+	try {
+		mFlagged = b;
+		if (mMailRef)
+			mMailRef->SetFlagged(b);
+		else {
+			BNode mailNode;
+			status_t err;
+			entry_ref eref;
+			if (mEntry.InitCheck() != B_OK)
+				return;
+			mEntry.GetRef(&eref);
+			if ((err = mailNode.SetTo(&eref)) != B_OK)
+				BM_THROW_RUNTIME(BmString("Could not create node for current mail-file.\n\n "
+										  "Result: ")
+								 << strerror(err));
+			mailNode.WriteAttr(BM_MAIL_ATTR_FLAGGED, B_BOOL_TYPE, 0, &b, sizeof(bool));
 		}
 	} catch (BM_error& e) {
 		BM_SHOWERR(e.what());

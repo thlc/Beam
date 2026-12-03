@@ -54,7 +54,7 @@ CLVColumn::CLVColumn(
 			fLabelName = labelname;
 		else
 			fLabelName = label;
-		if (fFlags & CLV_HEADER_TRUNCATE) {
+		if (flags & CLV_HEADER_TRUNCATE) {
 			int32 truncated_text_length = (int32)strlen(label) + 3;
 			fTruncatedText = new char[truncated_text_length];
 			fTruncatedText[0] = 0;

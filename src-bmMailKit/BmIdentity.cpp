@@ -365,6 +365,19 @@ BmIdentityList::InstantiateItems(BMessage* archive)
 }
 
 /*------------------------------------------------------------------------------*\
+	RemoveItemFromList( item)
+		-	forgets the current identity when it is the one removed, as
+			mCurrIdentity does not hold a reference
+\*------------------------------------------------------------------------------*/
+void
+BmIdentityList::RemoveItemFromList(BmListModelItem* item)
+{
+	if (item && item == mCurrIdentity)
+		mCurrIdentity = NULL;
+	inherited::RemoveItemFromList(item);
+}
+
+/*------------------------------------------------------------------------------*\
 	ResetToSaved()
 		-	resets the identites to last saved state
 \*------------------------------------------------------------------------------*/

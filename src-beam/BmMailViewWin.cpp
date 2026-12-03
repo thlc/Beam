@@ -217,7 +217,7 @@ BmMailViewWin::CreateMenu()
 	menu->AddSeparatorItem();
 	menu->AddItem(CreateMenuItem("Close", B_QUIT_REQUESTED));
 	menu->AddSeparatorItem();
-	AddItemToMenu(menu, CreateMenuItem("Quit Beam", B_QUIT_REQUESTED), beamApp);
+	AddItemToMenu(menu, CreateMenuItem("Quit Beamap", B_QUIT_REQUESTED), beamApp);
 	menubar->AddItem(menu);
 
 	// Edit
@@ -238,6 +238,7 @@ BmMailViewWin::CreateMenu()
 	menu->AddSeparatorItem();
 	menu->AddItem(CreateMenuItem("Toggle header mode", BMM_SWITCH_HEADER));
 	menu->AddItem(CreateMenuItem("Show raw message", BMM_SWITCH_RAW));
+	menu->AddItem(CreateMenuItem("Toggle HTML view", BMM_SWITCH_HTML));
 	menubar->AddItem(menu);
 
 	return menubar;
@@ -253,6 +254,7 @@ BmMailViewWin::BeginLife()
 	BMenuBar* menuBar = KeyMenuBar();
 	if (menuBar) {
 		menuBar->FindItem(BMM_SWITCH_RAW)->SetTarget(mMailView);
+		menuBar->FindItem(BMM_SWITCH_HTML)->SetTarget(mMailView);
 		menuBar->FindItem(BMM_SWITCH_RAW)->SetMarked(mMailView->ShowRaw());
 		menuBar->FindItem(BMM_SWITCH_HEADER)->SetTarget(mMailView->HeaderView());
 		menuBar->FindItem(BMM_PAGE_SETUP)->SetTarget(beamApp);
@@ -275,6 +277,7 @@ BmMailViewWin::MessageReceived(BMessage* msg)
 				break;
 			}
 			case BMM_MARK_AS:
+			case BMM_TOGGLE_FLAGGED:
 			case BMM_REDIRECT:
 			case BMM_REPLY:
 			case BMM_REPLY_LIST:
@@ -362,6 +365,7 @@ BmMailViewWin::MessageReceived(BMessage* msg)
 						menuBar->FindItem(BMM_FIND)->SetEnabled(hasMail);
 						menuBar->FindItem(BMM_FIND_NEXT)->SetEnabled(hasMail);
 						menuBar->FindItem(BMM_SWITCH_HEADER)->SetEnabled(hasMail);
+						menuBar->FindItem(BMM_SWITCH_HTML)->SetEnabled(hasMail);
 						BMenuItem* item = menuBar->FindItem(BMM_SWITCH_RAW);
 						item->SetEnabled(hasMail);
 						item->SetMarked(mMailView->ShowRaw());

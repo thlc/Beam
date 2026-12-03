@@ -1370,7 +1370,7 @@ BmMailHeader::ConstructRawText(BmStringOBuf& msgText, const BmString& charset)
 					"Identity crisis!\nBeam is unable to determine "
 					"full-qualified domainname of this computer, "
 					"something is seriously wrong with network settings!\n"
-					"Beam will use a fake name and continue");
+					"Beamap will use a fake name and continue");
 				domain = "bepc.fake.local";
 			}
 		}

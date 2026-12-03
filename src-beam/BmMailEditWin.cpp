@@ -33,6 +33,9 @@
 #include "BmMail.h"
 #include "BmMailAddrCompleter.h"
 #include "BmMailEditWin.h"
+#include "BmImapActions.h"
+#include "BmImapAccount.h"
+#include "BmImapBridge.h"
 #include "BmMailFolder.h"
 #include "BmMailRef.h"
 #include "BmMailView.h"
@@ -943,6 +946,17 @@ BmMailEditWin::SendMail(bool sendNow)
 			B_INFO_ALERT);
 		return;
 	}
+	if (mImapDraft.IsOnServer() && TheImapBridge && mail->MailRef()) {
+		// the server copy of this draft is obsolete now
+		TheImapBridge->QueueExpunge(mImapDraft.account, mImapDraft.mailbox, mImapDraft.uidValidity,
+			mImapDraft.uid, true);
+		BNode node(mail->MailRef()->EntryRefPtr());
+		node.RemoveAttr(BM_MAIL_ATTR_IMAP_FOLDER);
+		node.RemoveAttr(BM_MAIL_ATTR_IMAP_UID);
+		mail->ImapFolder("");
+		mail->ImapUID("");
+		mImapDraft = BmImapMailInfo();
+	}
 	mail->Send(sendNow);
 	mHasBeenSent = true;
 	PostMessage(B_QUIT_REQUESTED);
@@ -1178,7 +1192,7 @@ BmMailEditWin::CreateMenu()
 	menu->AddSeparatorItem();
 	menu->AddItem(CreateMenuItem("Close", B_QUIT_REQUESTED));
 	menu->AddSeparatorItem();
-	AddItemToMenu(menu, CreateMenuItem("Quit Beam", B_QUIT_REQUESTED), beamApp);
+	AddItemToMenu(menu, CreateMenuItem("Quit Beamap", B_QUIT_REQUESTED), beamApp);
 	menubar->AddItem(menu);
 
 	// Edit
@@ -1276,6 +1290,13 @@ BmMailEditWin::SaveMail(bool saveForSend)
 	BmRef<BmMail> mail = mMailView->CurrMail();
 	if (mail) {
 		mail->Outbound(true);  // just to make sure... >:o)
+		// a draft that lives on an IMAP server gets replaced or sent:
+		BmImapMailInfo previous;
+		if (mail->MailRef())
+			BmReadImapMailInfo(mail->MailRef()->EntryRef(), previous);
+		BmString imapAccount = BmImapAccountForIdentity(mail->IdentityName());
+		BmString draftsMailbox;
+		BmString imapDrafts = BmImapSpecialFolder(imapAccount, "\\Drafts", draftsMailbox);
 		if (saveForSend) {
 			// set selected folder as default and then start filter-job:
 			BMenuItem* labelItem = mFileIntoControl->MenuItem();
@@ -1283,12 +1304,34 @@ BmMailEditWin::SaveMail(bool saveForSend)
 				= labelItem ? labelItem->Label() : BmMailFolder::OUT_FOLDER_NAME;
 			mail->SetDestFolderName(destFolderName);
 		} else {
-			// drop draft mails into 'draft'-folder:
-			if (mail->Status() == BM_MAIL_STATUS_DRAFT)
-				mail->SetDestFolderName(BmMailFolder::DRAFT_FOLDER_NAME);
+			// drop draft mails into 'draft'-folder (or the IMAP account's):
+			if (mail->Status() == BM_MAIL_STATUS_DRAFT) {
+				mail->SetDestFolderName(
+					imapDrafts.Length() ? imapDrafts : BmString(BmMailFolder::DRAFT_FOLDER_NAME));
+			}
 		}
 
 		if (mail->Store()) {
+			bool appendDraft = !saveForSend && imapDrafts.Length()
+							   && mail->Status() == BM_MAIL_STATUS_DRAFT && TheImapBridge
+							   && mail->MailRef();
+			BmImapBridge::ExpungeAfter replaced;
+			if (previous.IsOnServer() && TheImapBridge) {
+				if (saveForSend)
+					// dropped from the server once the mail is really sent
+					mImapDraft = previous;
+				else if (appendDraft)
+					replaced = BmImapBridge::ExpungeAfter(previous.account, previous.mailbox,
+						previous.uidValidity, previous.uid, true);
+				else
+					TheImapBridge->QueueExpunge(previous.account, previous.mailbox,
+						previous.uidValidity, previous.uid, true);
+			}
+			if (appendDraft) {
+				TheImapBridge->QueueAppend(imapAccount, draftsMailbox,
+					mail->MailRef()->NodeRef(), BM_IMAP_FLAG_DRAFT | BM_IMAP_FLAG_SEEN,
+					mail->GetFieldVal(BM_FIELD_MESSAGE_ID), replaced);
+			}
 			mHasNeverBeenSaved = false;
 			mModified = false;
 			if (LockLooper()) {

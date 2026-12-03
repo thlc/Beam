@@ -17,6 +17,11 @@
 #include <Path.h>
 #ifdef BEAM_FOR_BONE
 #include <netinet/in.h>
+#include <errno.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+
+#include <OS.h>
 #endif
 #include <NetEndpoint.h>
 
@@ -226,6 +231,8 @@ BmOpenSslNetEndpoint::ContextManager::_CleanupSslLocks(void)
 
 BmOpenSslNetEndpoint::ContextManager BmOpenSslNetEndpoint::nContextManager;
 
+static const bigtime_t kHandshakeTimeout = 60 * 1000 * 1000;
+
 /*------------------------------------------------------------------------------*\
 	BmOpenSslNetEndpoint()
 		-	constructor
@@ -349,12 +356,37 @@ BmOpenSslNetEndpoint::StartEncryption(const char* encType)
 		return B_ERROR;
 	}
 
-	// connect
+	// SNI: required by servers hosting several certificates on one address
+	BmString serverName = mAdditionalInfo.FindString(MSG_SERVER_NAME);
+	if (serverName.Length())
+		SSL_set_tlsext_host_name(mSSL, serverName.String());
+
+	// handshake in slices: a server that accepts the connection but never
+	// answers must neither block forever nor delay an abort
 	_ClearErrorState();
-	if ((result = SSL_connect(mSSL)) != 1) {
-		mError = SSL_get_error(mSSL, result);
+	struct timeval slice = {0, 250 * 1000};
+	setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, &slice, sizeof(slice));
+	bigtime_t deadline = system_time() + kHandshakeTimeout;
+	while ((result = SSL_connect(mSSL)) != 1) {
+		int error = SSL_get_error(mSSL, result);
+		if ((error == SSL_ERROR_WANT_READ || error == SSL_ERROR_WANT_WRITE
+				|| (error == SSL_ERROR_SYSCALL && (errno == EAGAIN || errno == EWOULDBLOCK)))
+			&& !IsAborted() && system_time() < deadline) {
+			ERR_clear_error();
+			continue;
+		}
+		mError = error;
+		struct timeval none = {0, 0};
+		setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, &none, sizeof(none));
+		// no half-open session: a later SSL_write would resume the handshake
+		// with a blocking read
+		nContextManager.RemoveUserdataForCurrentThread();
+		SSL_free(mSSL);
+		mSSL = NULL;
 		return B_ERROR;
 	}
+	struct timeval none = {0, 0};
+	setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, &none, sizeof(none));
 
 	if ((result = _PostHandshakeCheck()) != X509_V_OK) {
 		mError = result;
@@ -376,11 +408,11 @@ BmOpenSslNetEndpoint::StopEncryption()
 
 	nContextManager.RemoveUserdataForCurrentThread();
 
-	// shutdown connection
-	if (mError == 0) {
-		if (SSL_shutdown(mSSL) == 0)
-			SSL_shutdown(mSSL);	 // as per documentation (bidirectional shutdown)
-	} else
+	// send close_notify without waiting for the peer's: a dead or stalled
+	// server would block the closing thread forever
+	if (mError == 0)
+		SSL_shutdown(mSSL);
+	else
 		SSL_clear(mSSL);
 
 	SSL_free(mSSL);
@@ -448,9 +480,10 @@ BmOpenSslNetEndpoint::Receive(void* buffer, size_t size, int flags)
 bool
 BmOpenSslNetEndpoint::IsDataPending(bigtime_t timeout)
 {
-	// TODO: We might actually need to do something here. Data pending on
-	// the socket doesn't mean that we could also read something from the
-	// SSL connection.
+	// OpenSSL may already hold decrypted data that is no longer visible
+	// on the socket:
+	if (mSSL && SSL_pending(mSSL) > 0)
+		return true;
 	return inherited::IsDataPending(timeout);
 }
 
@@ -621,56 +654,6 @@ BmOpenSslNetEndpoint::_FingerprintForCert(X509* cert)
 }
 
 /*------------------------------------------------------------------------------*\
-	_MatchHostname()
-		-
-\*------------------------------------------------------------------------------*/
-bool
-BmOpenSslNetEndpoint::_MatchHostname(const BmString& hostname, const BmString& pattern)
-{
-	if (hostname.ICompare(pattern) == 0)
-		return true;
-	BmString hPart, pPart;
-	int32 hsPos = 0;
-	int32 hePos = hostname.Length();
-	int32 psPos = 0;
-	int32 pePos = pattern.Length();
-	bool stop = false;
-	while (!stop) {
-		if (hePos >= 0) {
-			hsPos = hostname.FindLast('.', hePos - 1);
-			if (hsPos >= 0) {
-				hPart.SetTo(hostname.String() + hsPos + 1, hePos - (hsPos + 1));
-				hePos = hsPos;
-			} else {
-				hPart.SetTo(hostname.String(), hePos);
-				stop = true;
-			}
-		} else {
-			hPart.SetTo("");
-			stop = true;
-		}
-		if (pePos >= 0) {
-			psPos = pattern.FindLast('.', pePos - 1);
-			if (psPos >= 0) {
-				pPart.SetTo(pattern.String() + psPos + 1, pePos - (psPos + 1));
-				pePos = psPos;
-			} else {
-				pPart.SetTo(pattern.String(), pePos);
-				stop = true;
-			}
-		} else {
-			pPart.SetTo("");
-			stop = true;
-		}
-		int32 asteriskPos = pPart.FindFirst('*');
-		int32 matchLen = asteriskPos < 0 ? pPart.Length() : asteriskPos;
-		if (hPart.ICompare(pPart, matchLen) != 0)
-			return false;
-	}
-	return hsPos < 0 && psPos < 0;
-}
-
-/*------------------------------------------------------------------------------*\
 	_VerifyHostname()
 		-	searches the given certificate for any hostname specification:
 			+ highest priority has any DNS-value in a subjectAltName extension
@@ -684,7 +667,11 @@ BmOpenSslNetEndpoint::_VerifyHostname(
 	namesFoundInCert.Truncate(0);
 	if (!cert)
 		return "";
-	bool matched = false;
+	// OpenSSL knows IP address SANs and wildcard rules; the loops below only
+	// collect the names for the error message
+	bool matched
+		= X509_check_host(cert, hostname.String(), (size_t)hostname.Length(), 0, NULL) == 1
+		  || X509_check_ip_asc(cert, hostname.String(), 0) == 1;
 
 	/* get a "list" of alternative names */
 	STACK_OF(GENERAL_NAME) * altNames;
@@ -696,7 +683,7 @@ BmOpenSslNetEndpoint::_VerifyHostname(
 		int numAlts = sk_GENERAL_NAME_num(altNames);
 
 		/* loop through all alternatives while none has matched */
-		for (int i = 0; i < numAlts && !matched; i++) {
+		for (int i = 0; i < numAlts; i++) {
 			/* get a handle to alternative name number i */
 			const GENERAL_NAME* check = sk_GENERAL_NAME_value(altNames, i);
 
@@ -714,8 +701,6 @@ BmOpenSslNetEndpoint::_VerifyHostname(
 				 "I checked the 0.9.6 and 0.9.8 sources before my patch and
 				 it always 0-terminates an IA5String."
 				*/
-				if (_MatchHostname(hostname, altPtr))
-					matched = true;
 				namesFoundInCert << (namesFoundInCert.Length() ? ", " : "") << altPtr;
 			}
 		}
@@ -728,8 +713,6 @@ BmOpenSslNetEndpoint::_VerifyHostname(
 			int len = X509_NAME_get_text_by_NID(subj, NID_commonName, data, 256);
 			if (len > -1) {
 				BmString commonName(data, len);
-				if (_MatchHostname(hostname, commonName))
-					matched = true;
 				namesFoundInCert << (namesFoundInCert.Length() ? ", " : "") << commonName;
 			}
 		}
@@ -814,13 +797,14 @@ BmOpenSslNetEndpoint::_PostHandshakeCheck()
 		// id, we compute the certificate fingerprint and use it for that purpose:
 		BmString certID = _FingerprintForCert(cert);
 		BmString acceptedCertID = mAdditionalInfo.FindString(MSG_ACCEPTED_CERT_ID);
-		if (certID == acceptedCertID)
+		if (certID == acceptedCertID) {
+			X509_free(cert);
 			return X509_V_OK;
+		}
 
 		result = (status_t)SSL_get_verify_result(mSSL);
 		BmString namesFoundInCert;
 		bool hostVerified = _VerifyHostname(cert, serverName, namesFoundInCert);
-		X509_free(cert);
 		if (!hostVerified) {
 			mVerificationError << "   The given hostname\n"
 							   << "      " << serverName << "\n"
@@ -858,6 +842,7 @@ BmOpenSslNetEndpoint::_PostHandshakeCheck()
 			}
 			_ClearErrorState();
 		}
+		X509_free(cert);
 	}
 	return result;
 }

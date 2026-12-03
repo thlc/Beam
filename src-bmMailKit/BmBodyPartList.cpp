@@ -27,6 +27,7 @@ using namespace BmEncoding;
 #include "BmLogHandler.h"
 #include "BmMail.h"
 #include "BmMailHeader.h"
+#include "BmMailHtml.h"
 #include "BmPrefs.h"
 #include "BmRosterBase.h"
 #include "BmStorageUtil.h"
@@ -196,7 +197,8 @@ BmBodyPart::BmBodyPart(BmBodyPartList* model, const BmString& msgtext, int32 sta
 	  mHaveDecodedData(false),
 	  mSuggestedCharset(defaultCharset),
 	  mCurrentCharset(defaultCharset),
-	  mHadErrorDuringConversion(false)
+	  mHadErrorDuringConversion(false),
+	  mCharsetDeclared(false)
 {
 	if (!mSuggestedCharset.Length())
 		mCurrentCharset = mSuggestedCharset = ThePrefs->GetBool("ImportExportTextAsUtf8", true)
@@ -222,7 +224,8 @@ BmBodyPart::BmBodyPart(BmBodyPartList* model, const entry_ref* ref, const BmStri
 	  mHaveDecodedData(false),
 	  mSuggestedCharset(defaultCharset),
 	  mCurrentCharset(defaultCharset),
-	  mHadErrorDuringConversion(false)
+	  mHadErrorDuringConversion(false),
+	  mCharsetDeclared(false)
 {
 	if (!mSuggestedCharset.Length())
 		mCurrentCharset = mSuggestedCharset = ThePrefs->GetBool("ImportExportTextAsUtf8", true)
@@ -314,7 +317,8 @@ BmBodyPart::BmBodyPart(const BmBodyPart& in)
 	  mHaveDecodedData(false),
 	  mSuggestedCharset(in.SuggestedCharset()),
 	  mCurrentCharset(in.CurrentCharset()),
-	  mHadErrorDuringConversion(false)
+	  mHadErrorDuringConversion(false),
+	  mCharsetDeclared(in.mCharsetDeclared)
 {
 	mDecodedData.SetTo(in.DecodedData());
 	mHaveDecodedData = true;
@@ -437,6 +441,7 @@ BmBodyPart::SetTo(const BmString& msgtext, int32 start, int32 length,
 	// 	-	an empty charset
 	//		-	the (dummy) charset "unknown-8bit"
 	mCurrentCharset = mSuggestedCharset = mContentType.Param("charset");
+	mCharsetDeclared = mCurrentCharset.Length() && mCurrentCharset.ICompare("unknown-8bit");
 	if (!mCurrentCharset.Length() || !mCurrentCharset.ICompare("unknown-8bit"))
 		mCurrentCharset = mSuggestedCharset = defaultCharset;
 	if (!mCurrentCharset.Length() || !mCurrentCharset.ICompare("unknown-8bit"))
@@ -641,13 +646,49 @@ BmBodyPart::IsPlainText() const
 }
 
 /*------------------------------------------------------------------------------*\
-	IsText()
+	IsHtml()
+	-
+\*------------------------------------------------------------------------------*/
+bool
+BmBodyPart::IsHtml() const
+{
+	return MimeType().ICompare("text/html") == 0;
+}
+
+/*------------------------------------------------------------------------------*\
+	ShouldBeShownInline()
 	-
 \*------------------------------------------------------------------------------*/
 bool
 BmBodyPart::ShouldBeShownInline() const
 {
 	return (IsPlainText() && Disposition().ICompare("inline") == 0);
+}
+
+/*------------------------------------------------------------------------------*\
+	SniffCharset( bytes)
+		-	the charset to try first for the transfer-decoded bytes of this
+			part, or "" to keep the declared one: a UTF-8 BOM, then (when
+			the MIME header gives no charset or just us-ascii) the charset an
+			HTML part declares in a <meta>, then UTF-8 when the bytes are
+			valid UTF-8
+\*------------------------------------------------------------------------------*/
+BmString
+BmBodyPart::SniffCharset(const BmString& bytes) const
+{
+	if (bytes.Length() >= 3 && memcmp(bytes.String(), "\xEF\xBB\xBF", 3) == 0)
+		return "utf-8";
+	if (mCharsetDeclared && mSuggestedCharset.ICompare("us-ascii") != 0)
+		return "";
+	if (IsHtml()) {
+		std::string declared = mailhtml::DeclaredCharset(
+			std::string(bytes.String(), size_t(bytes.Length())));
+		if (!declared.empty())
+			return declared.c_str();
+	}
+	if (BmEncoding::IsEightBitUtf8(bytes))
+		return "utf-8";
+	return "";
 }
 
 /*------------------------------------------------------------------------------*\
@@ -704,10 +745,17 @@ BmBodyPart::DecodedData() const
 						|| !ThePrefs->GetBool("AutoCharsetDetectionInbound", true))
 						// user suggested a charset, we try that:
 						charsetVect.push_back(mSuggestedCharset);
-					else
-						// we try the native charset first and (in case of errors)
-						// all preferred charsets:
-						GetPreferredCharsets(charsetVect, mSuggestedCharset);
+					else {
+						// we try the native (or sniffed) charset first and (in
+						// case of errors) all preferred charsets:
+						BmStringIBuf raw(mail->RawText().String() + mStartInRawText, mBodyLength);
+						BmMemFilterRef rawDecoder = FindDecoderFor(&raw, mContentTransferEncoding);
+						BmStringOBuf rawIO(mBodyLength, 1.2f);
+						rawIO.Write(rawDecoder.get());
+						BmString sniffed = SniffCharset(rawIO.TheString());
+						GetPreferredCharsets(
+							charsetVect, sniffed.Length() ? sniffed : mSuggestedCharset);
+					}
 					BmString charset;
 					for (uint32 i = 0; i < charsetVect.size(); ++i) {
 						BmStringIBuf text(mail->RawText().String() + mStartInRawText, mBodyLength);
@@ -716,7 +764,7 @@ BmBodyPart::DecodedData() const
 						BmStringOBuf tempIO(mBodyLength, 1.2f);
 						charset = charsetVect[i];
 						BM_LOG2(BM_LogMailParse, BmString("trying charset ") << charset);
-						BmUtf8Encoder textConverter(&linebreakDecoder, charset);
+						BmUtf8Encoder textConverter(&linebreakDecoder, ConversionCharset(charset));
 						BmMailtextCleaner mailtextCleaner(&textConverter);
 						tempIO.Write(&mailtextCleaner);
 						mHadErrorDuringConversion
@@ -1177,11 +1225,11 @@ BmBodyPartList::StartJob()
 }
 
 /*------------------------------------------------------------------------------*\
-	HasAttachments()
-		-
+	HasPartsBesidesTextBody()
+		-	true if the mail consists of more than its editable text body
 \*------------------------------------------------------------------------------*/
 bool
-BmBodyPartList::HasAttachments() const
+BmBodyPartList::HasPartsBesidesTextBody() const
 {
 	BmAutolockCheckGlobal lock(ModelLocker());
 	if (!lock.IsLocked())
@@ -1196,6 +1244,188 @@ BmBodyPartList::HasAttachments() const
 			return firstBody->IsMultiPart() && firstBody->size() > 1;
 	}
 	return size() > 1;
+}
+
+/*------------------------------------------------------------------------------*	HasAttachments()
+		-	true if a part is neither shown as (or with) the text: the plain
+			and HTML bodies, their alternatives, inline text parts and the
+			inline images of the HTML body do not count
+\*------------------------------------------------------------------------------*/
+bool
+BmBodyPartList::HasAttachments() const
+{
+	BmAutolockCheckGlobal lock(ModelLocker());
+	if (!lock.IsLocked())
+		BM_THROW_RUNTIME(ModelNameNC() << ": Unable to get lock");
+
+	struct AttachmentFinder : public BmListModelItem::Collector {
+		AttachmentFinder(const BmBodyPartList* list)
+			: list(list),
+			  textBody(list->EditableTextBody()),
+			  htmlBody(list->HtmlTextBody()),
+			  htmlGroup(AlternativeGroupOf(htmlBody.Get())),
+			  found(false)
+		{
+		}
+		virtual bool operator()(BmListModelItem* listItem)
+		{
+			BmBodyPart* part = dynamic_cast<BmBodyPart*>(listItem);
+			if (!part || part->IsMultiPart() || part == textBody.Get()
+				|| part->ShouldBeShownInline() || list->IsRenderedWithHtmlBody(part))
+				return true;
+			if (htmlGroup && AlternativeGroupOf(part) == htmlGroup)
+				return true;
+			found = true;
+			return false;
+		}
+		const BmBodyPartList* list;
+		BmRef<BmBodyPart> textBody;
+		BmRef<BmBodyPart> htmlBody;
+		BmBodyPart* htmlGroup;
+		bool found;
+	};
+	AttachmentFinder finder(this);
+	ForEachItem(finder);
+	return finder.found;
+}
+
+/*------------------------------------------------------------------------------*\
+	FindHtmlBody( part)
+		-	the text/html part that renders the given part, following
+			multipart/alternative (last html alternative wins, RFC 2046),
+			multipart/related (its root, the first part) and other multiparts
+			(first match); html parts with a real file name (not a generated
+			one) and without an inline disposition are attachments, not bodies
+\*------------------------------------------------------------------------------*/
+static BmBodyPart*
+FindHtmlBody(BmBodyPart* part)
+{
+	if (!part)
+		return NULL;
+	if (!part->IsMultiPart()) {
+		bool named = part->DispositionParam("filename").Length() || part->TypeParam("name").Length();
+		if (part->IsHtml() && (part->Disposition().ICompare("inline") == 0 || !named))
+			return part;
+		return NULL;
+	}
+	BmString subtype = part->MimeType();
+	subtype.ToLower();
+	BmBodyPart* found = NULL;
+	BmModelItemMap::const_iterator iter;
+	for (iter = part->begin(); iter != part->end(); ++iter) {
+		BmBodyPart* html = FindHtmlBody(dynamic_cast<BmBodyPart*>(iter->second.Get()));
+		if (subtype == "multipart/related")
+			return html;
+		if (html) {
+			found = html;
+			if (subtype != "multipart/alternative")
+				break;
+		}
+	}
+	return found;
+}
+
+/*------------------------------------------------------------------------------*\
+	HtmlTextBody()
+		-	the text/html part to show when the mail is displayed as HTML, or
+			NULL
+\*------------------------------------------------------------------------------*/
+BmRef<BmBodyPart>
+BmBodyPartList::HtmlTextBody() const
+{
+	BmAutolockCheckGlobal lock(ModelLocker());
+	if (!lock.IsLocked())
+		BM_THROW_RUNTIME(ModelNameNC() << ": Unable to get lock");
+	BmModelItemMap::const_iterator iter;
+	for (iter = begin(); iter != end(); ++iter) {
+		BmBodyPart* html = FindHtmlBody(dynamic_cast<BmBodyPart*>(iter->second.Get()));
+		if (html)
+			return html;
+	}
+	return NULL;
+}
+
+/*------------------------------------------------------------------------------*\
+	AlternativeGroupOf( part)
+		-	the closest multipart/alternative containing the given part, or
+			NULL
+\*------------------------------------------------------------------------------*/
+BmBodyPart*
+BmBodyPartList::AlternativeGroupOf(BmBodyPart* part)
+{
+	if (!part)
+		return NULL;
+	BmRef<BmListModelItem> parent = part->Parent();
+	while (parent) {
+		BmBodyPart* parentPart = dynamic_cast<BmBodyPart*>(parent.Get());
+		if (parentPart && parentPart->MimeType().ICompare("multipart/alternative") == 0)
+			return parentPart;
+		parent = parent->Parent();
+	}
+	return NULL;
+}
+
+/*------------------------------------------------------------------------------*\
+	IsRenderedWithHtmlBody( part)
+		-	true for the HTML body itself and for the inline resources
+			(parts with a Content-ID) of its multipart/related
+\*------------------------------------------------------------------------------*/
+bool
+BmBodyPartList::IsRenderedWithHtmlBody(const BmBodyPart* part) const
+{
+	BmRef<BmBodyPart> html = HtmlTextBody();
+	if (!html || !part)
+		return false;
+	if (part == html.Get())
+		return true;
+	if (!part->Id().Length())
+		return false;
+	BmRef<BmListModelItem> parentRef = part->Parent();
+	BmBodyPart* related = dynamic_cast<BmBodyPart*>(parentRef.Get());
+	if (!related || related->MimeType().ICompare("multipart/related") != 0)
+		return false;
+	for (BmRef<BmListModelItem> item = html->Parent(); item; item = item->Parent()) {
+		if (item.Get() == related)
+			return true;
+	}
+	return false;
+}
+
+/*------------------------------------------------------------------------------*\
+	FindPartByContentId( contentId)
+		-	contentId without angle brackets
+\*------------------------------------------------------------------------------*/
+BmRef<BmBodyPart>
+BmBodyPartList::FindPartByContentId(const BmString& contentId) const
+{
+	struct ContentIdCollector : public BmListModelItem::Collector {
+		ContentIdCollector(const BmString& id)
+			: wanted(id)
+		{
+		}
+		virtual bool operator()(BmListModelItem* listItem)
+		{
+			BmBodyPart* bodyPart = dynamic_cast<BmBodyPart*>(listItem);
+			if (bodyPart && !bodyPart->IsMultiPart() && bodyPart->Id().Length()) {
+				BmString id = bodyPart->Id();
+				id.Trim();
+				if (id.Length() && id[0] == '<')
+					id.Remove(0, 1);
+				if (id.Length() && id[id.Length() - 1] == '>')
+					id.Truncate(id.Length() - 1);
+				if (id == wanted) {
+					found = bodyPart;
+					return false;
+				}
+			}
+			return true;
+		}
+		const BmString& wanted;
+		BmRef<BmBodyPart> found;
+	};
+	ContentIdCollector collector(contentId);
+	ForEachItem(collector);
+	return collector.found;
 }
 
 /*------------------------------------------------------------------------------*\

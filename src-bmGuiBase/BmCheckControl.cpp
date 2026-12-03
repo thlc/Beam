@@ -16,6 +16,9 @@ class BStatusBar;
 
 #include <HGroup.h>
 
+#include <algorithm>
+#include <math.h>
+
 #include "BmCheckControl.h"
 
 /*------------------------------------------------------------------------------*\
@@ -107,5 +110,15 @@ minimax
 BmCheckControl::layoutprefs()
 {
 	inherited::layoutprefs();
+	// BCheckBox's preferred width is a few pixels short of what its Draw()
+	// needs, which then truncates the label with an ellipsis
+	if (Label() != NULL) {
+		float width, height;
+		GetPreferredSize(&width, &height);
+		BFont font;
+		GetFont(&font);
+		ct_mpm.mini.x = std::max(ct_mpm.mini.x, ceilf(width + font.Size() / 2));
+		ct_mpm.maxi.x = std::max(ct_mpm.maxi.x, ct_mpm.mini.x);
+	}
 	return mpm = ct_mpm;
 }

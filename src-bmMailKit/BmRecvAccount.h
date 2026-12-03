@@ -15,6 +15,7 @@
 
 #include <Archivable.h>
 #include <List.h>
+#include <set>
 #include "BmString.h"
 
 #include "BmDataModel.h"
@@ -77,6 +78,10 @@ public:
 	inline uint16 PortNr() const { return mPortNr; }
 	inline const BmString& PortNrString() const { return mPortNrString; }
 	inline bool PwdStoredOnDisk() const { return mPwdStoredOnDisk; }
+	inline bool HadPlaintextPassword() const { return mHadPlaintextPwd; }
+	inline void ForgetPlaintextPassword() { mHadPlaintextPwd = false; }
+	// the keystore refused the password: keep it in the settings file
+	inline void KeepPasswordInSettings(bool b) { mPwdInSettings = b; }
 	inline const BmString& Username() const { return mUsername; }
 	inline int16 CheckInterval() const { return mCheckInterval; }
 	inline const BmString& CheckIntervalString() const { return mCheckIntervalString; }
@@ -204,6 +209,8 @@ protected:
 	// BmString mName;					// name is stored in key (base-class)
 	BmString mUsername;
 	BmString mPassword;
+	bool mHadPlaintextPwd;			  // settings file held the password
+	bool mPwdInSettings;
 	BmString mServer;
 	uint16 mPortNr;					  // usually 110 or 143
 	BmString mPortNrString;			  // mPortNr as String
@@ -266,12 +273,15 @@ public:
 	const BmString SettingsFileName();
 	void InstantiateItem(BMessage* archive);
 	int16 ArchiveVersion() const { return nArchiveVersion; }
+	bool StartJob();
+	bool Store();
 
 	static BmRef<BmRecvAccountList> theInstance;
 
 	static const char* const MSG_AUTOCHECK;
 
 private:
+	std::set<BmString> mKnownAccounts;  // as of the last load/store
 	// Hide copy-constructor and assignment:
 	BmRecvAccountList(const BmRecvAccountList&);
 	BmRecvAccountList operator=(const BmRecvAccountList&);

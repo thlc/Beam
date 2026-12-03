@@ -6,7 +6,7 @@ SubDirHdrs $(TOP) src-deskbarItem ;
 # </pe-inc>
 
 # <pe-src>
-AddOn Beam_DeskbarItem
+AddOn Beamap_DeskbarItem
 	:  
 		BmDeskbarView.cpp
 	: 	
@@ -17,10 +17,10 @@ AddOn Beam_DeskbarItem
 ResComp BmDeskbarIcons.rsrc : BmDeskbarIcons.rdef ;
 ResComp BmDeskbarResources.rsrc : BmDeskbarResources.rdef ;
 
-XRes Beam_DeskbarItem
+XRes Beamap_DeskbarItem
 	: 
 		BmDeskbarIcons.rsrc
 		BmDeskbarResources.rsrc 
 	;
 
-MimeSet Beam_DeskbarItem ;
+MimeSet Beamap_DeskbarItem ;

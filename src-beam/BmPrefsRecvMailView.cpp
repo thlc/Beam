@@ -5,6 +5,8 @@
  * Authors:
  *		Oliver Tappe <beam@hirschkaefer.de>
  */
+#include <algorithm>
+
 #include <Alert.h>
 #include <FilePanel.h>
 #include <MenuItem.h>
@@ -27,7 +29,8 @@
 #include "BmFilterChain.h"
 #include "BmGuiUtil.h"
 #include "BmIdentity.h"
-#include "BmImap.h"
+#include "BmImapBridge.h"
+#include "BmImapClient.h"
 #include "BmImapAccount.h"
 #include "BmLogHandler.h"
 #include "BmMail.h"
@@ -35,8 +38,6 @@
 #include "BmMenuControl.h"
 #include "BmMenuController.h"
 #include "BmNetEndpointRoster.h"
-#include "BmPopAccount.h"
-#include "BmPopper.h"
 #include "BmPrefs.h"
 #include "BmPrefsRecvMailView.h"
 #include "BmPrefsWin.h"
@@ -196,16 +197,17 @@ BmRecvAccView::MessageReceived(BMessage* msg)
 	()
 		-
 \*------------------------------------------------------------------------------*/
+static const char* const MSG_SERVER_FOLDER_INDEX = "bm:index";
+static const char* const MSG_SERVER_FOLDER_WIRE = "bm:wire";
+
 BmPrefsRecvMailView::BmPrefsRecvMailView()
-	: inherited("Receiving mail accounts (POP3 / IMAP)"),
+	: inherited("Receiving mail accounts (IMAP)"),
 	  mClientCertPanel(NULL)
 {
 	MView* view = new VGroup(
 		new BetterScrollView(minimax(-1, 100, 1E5, 1E5), mAccListView = new BmRecvAccView(400, 100),
 			BM_SV_H_SCROLLBAR | BM_SV_V_SCROLLBAR | BM_SV_CORNER | BM_SV_CAPTION, "99 accounts"),
-		new HGroup(mAddPopButton
-				   = new BetterButton("Add POP3 account", new BMessage(BM_ADD_POP_ACCOUNT), this),
-			mAddImapButton
+		new HGroup(mAddImapButton
 			= new BetterButton("Add IMAP account", new BMessage(BM_ADD_IMAP_ACCOUNT), this),
 			mRemoveButton
 			= new BetterButton("Remove account", new BMessage(BM_REMOVE_ACCOUNT), this),
@@ -249,26 +251,25 @@ BmPrefsRecvMailView::BmPrefsRecvMailView()
 				0),
 			new VGroup(
 				new MBorder(M_LABELED_BORDER, 10, (char*)"Options",
-					new VGroup(mAutoCheckIfPppUpControl = new BmCheckControl(
-								   "Automatically check for mails only if PPP is up",
-								   new BMessage(BM_CHECK_IF_PPP_UP_CHANGED), this,
-								   ThePrefs->GetBool("AutoCheckOnlyIfPPPRunning")),
-						new Space(minimax(0, 10, 0, 10)),
-						mCheckAccountControl = new BmCheckControl(
+					new VGroup(mCheckAccountControl = new BmCheckControl(
 							"Include in manual check", new BMessage(BM_CHECK_MAIL_CHANGED), this),
 						new HGroup(
 							mCheckEveryControl = new BmCheckControl("Check automatically every",
 								new BMessage(BM_CHECK_EVERY_CHANGED), this),
 							mCheckIntervalControl = new BmTextControl("", false, 4),
 							mMinutesLabel = new MStringView("minutes"), new Space(), 0),
-						new HGroup(mRemoveMailControl
-								   = new BmCheckControl("Remove mails from server after",
-									   new BMessage(BM_REMOVE_MAIL_CHANGED), this),
-							mDeleteMailDelayControl = new BmTextControl("", false, 4),
-							mDaysLabel = new MStringView("days"), new Space(), 0),
+						mUseIdleControl = new BmCheckControl("Push new mail immediately (IDLE)",
+							new BMessage(BM_USE_IDLE_CHANGED), this),
 						new Space(minimax(0, 10, 0, 10)),
-						mStorePwdControl = new BmCheckControl("Store password on disk (UNSAFE!)",
+						mStorePwdControl = new BmCheckControl("Remember password",
 							new BMessage(BM_PWD_STORED_CHANGED), this),
+						0)),
+				new MBorder(M_LABELED_BORDER, 10, (char*)"Server folders",
+					new VGroup(
+						mServerFolderControls[0] = new BmMenuControl("Trash:", new BPopUpMenu("")),
+						mServerFolderControls[1] = new BmMenuControl("Drafts:", new BPopUpMenu("")),
+						mServerFolderControls[2] = new BmMenuControl("Sent:", new BPopUpMenu("")),
+						mServerFolderControls[3] = new BmMenuControl("Spam:", new BPopUpMenu("")),
 						0)),
 				new Space(), 0),
 			0),
@@ -280,6 +281,9 @@ BmPrefsRecvMailView::BmPrefsRecvMailView()
 	BmDividable::DivideSame(mAccountControl, mLoginControl, mClientCertControl, mServerControl,
 		mEncryptionControl, mAuthControl, mHomeFolderControl, mFilterChainControl,
 		mAcceptedCertControl, NULL);
+
+	BmDividable::DivideSame(mServerFolderControls[0], mServerFolderControls[1],
+		mServerFolderControls[2], mServerFolderControls[3], NULL);
 
 	mPortControl->SetDivider(15);
 	mPortControl->ct_mpm.weight = 0.4f;
@@ -305,19 +309,19 @@ BmPrefsRecvMailView::~BmPrefsRecvMailView()
 	TheBubbleHelper->SetHelp(mCheckAccountControl, NULL);
 	TheBubbleHelper->SetHelp(mCheckEveryControl, NULL);
 	TheBubbleHelper->SetHelp(mCheckIntervalControl, NULL);
-	TheBubbleHelper->SetHelp(mRemoveMailControl, NULL);
-	TheBubbleHelper->SetHelp(mDeleteMailDelayControl, NULL);
+	TheBubbleHelper->SetHelp(mUseIdleControl, NULL);
 	TheBubbleHelper->SetHelp(mStorePwdControl, NULL);
 	TheBubbleHelper->SetHelp(mEncryptionControl, NULL);
 	TheBubbleHelper->SetHelp(mAuthControl, NULL);
 	TheBubbleHelper->SetHelp(mHomeFolderControl, NULL);
 	TheBubbleHelper->SetHelp(mFilterChainControl, NULL);
 	TheBubbleHelper->SetHelp(mCheckAndSuggestButton, NULL);
-	TheBubbleHelper->SetHelp(mAutoCheckIfPppUpControl, NULL);
 	TheBubbleHelper->SetHelp(mClientCertControl, NULL);
 	TheBubbleHelper->SetHelp(mSelectClientCertButton, NULL);
 	TheBubbleHelper->SetHelp(mAcceptedCertControl, NULL);
 	TheBubbleHelper->SetHelp(mClearAcceptedCertButton, NULL);
+	for (int i = 0; i < SERVER_FOLDER_COUNT; ++i)
+		TheBubbleHelper->SetHelp(mServerFolderControls[i], NULL);
 }
 
 /*------------------------------------------------------------------------------*\
@@ -333,7 +337,7 @@ BmPrefsRecvMailView::Initialize()
 		mAccListView, "This list view shows every receiving account you have defined.");
 	TheBubbleHelper->SetHelp(mAccountControl,
 		"Here you can enter a name for this account.\n"
-		"This name is used to identify this account in Beam.");
+		"This name is used to identify this account in Beamap.");
 	TheBubbleHelper->SetHelp(mLoginControl,
 		"Here you can enter the username which \n"
 		"will be used during authentication.");
@@ -341,7 +345,7 @@ BmPrefsRecvMailView::Initialize()
 		"Here you can enter the password which \n"
 		"will be used during authentication.\n"
 		"(You can only edit this field if you\n"
-		"checked 'Store password on disk').");
+		"checked 'Remember password').");
 	TheBubbleHelper->SetHelp(
 		mClientCertControl, TheNetEndpointRoster->SupportsEncryption()
 								? "Some servers require the user to authenticate\n"
@@ -359,10 +363,10 @@ BmPrefsRecvMailView::Initialize()
 									   "no addon could be loaded");
 	TheBubbleHelper->SetHelp(mServerControl,
 		"Please enter the full name of the server \n"
-		"into this field (e.g. 'pop.xxx.org').");
+		"into this field (e.g. 'imap.example.org').");
 	TheBubbleHelper->SetHelp(mPortControl,
 		"Please enter the port of the server \n"
-		"into this field (usually 110 for POP3 and 143 for IMAP).");
+		"into this field (usually 143, or 993 for TLS).");
 	TheBubbleHelper->SetHelp(mCheckAccountControl,
 		"Check this if you want to check this account \n"
 		"when pressing the 'Check' button.");
@@ -372,19 +376,14 @@ BmPrefsRecvMailView::Initialize()
 	TheBubbleHelper->SetHelp(mCheckIntervalControl,
 		"Here you can enter the interval (in minutes)\n"
 		"between automatic checks.");
-	TheBubbleHelper->SetHelp(mRemoveMailControl,
-		"Checking this makes Beam remove each mail \n"
-		"from the server after retrieving them.");
-	TheBubbleHelper->SetHelp(mDeleteMailDelayControl,
-		"Here you can enter the delay (in days)\n"
-		"for downloaded mails to be removed from\n"
-		"the server.\n"
-		"Enter 0 to have the mails removed immediately.");
+	TheBubbleHelper->SetHelp(mUseIdleControl,
+		"Keeps a connection to the server open, so that new mail\n"
+		"shows up as soon as it arrives (IMAP IDLE).\n"
+		"Otherwise the inbox is checked every minute.");
 	TheBubbleHelper->SetHelp(mStorePwdControl,
-		"Checking this allows Beam to store the given \n"
-		"password unsafely on disk.\n"
-		"If you uncheck this, Beam will ask you for the password\n"
-		"everytime you use this account.");
+		"If you check this, Beamap keeps the password in the\n"
+		"Haiku keystore (system keyring).\n"
+		"Otherwise Beamap asks for it once per session.");
 	static BmString encrHelp;
 	if (TheNetEndpointRoster->SupportsEncryption()) {
 		encrHelp
@@ -394,13 +393,13 @@ BmPrefsRecvMailView::Initialize()
 			encrHelp << "\n"
 					 << "<auto>		- means the STARTTLS method will be used if available.\n"
 						"STARTTLS	- TLS (Transport Layer Security) encryption on\n"
-						"		  the standard port (usually 110 for POP and 143 for IMAP).\n"
+						"		  the standard port (usually 143).\n"
 						"TLS		- TLS (Transport Layer Security) encryption on\n"
-						"		  a special port (usually 995 for POP and 993 for IMAP).";
+						"		  a special port (usually 993).";
 		if (TheNetEndpointRoster->SupportsEncryptionType(BmRecvAccount::ENCR_SSL))
 			encrHelp << "\n"
 					 << "SSL		- SSL (Secure Socket Layer) encryption on\n"
-						"		  a special port (usually 995 for POP and 993 for IMAP).";
+						"		  a special port (usually 993).";
 	} else {
 		encrHelp
 			= "Encryption is not available,\n"
@@ -412,9 +411,8 @@ BmPrefsRecvMailView::Initialize()
 		"<auto>		- means the best (safest) available mode is used automatically.\n"
 		"DIGEST-MD5	- is safe, neither password nor user are sent in cleartext.\n"
 		"CRAM-MD5		- is safe, neither password nor user are sent in cleartext.\n"
-		"APOP			- is somewhat safe, password is encrypted (but user isn't).\n"
-		"LOGIN		- is unsafe (unless encrypted), password is sent in cleartext.\n"
-		"POP3			- is unsafe (unless encrypted), password is sent in cleartext");
+		"PLAIN		- is unsafe (unless encrypted), password is sent in cleartext.\n"
+		"LOGIN		- is unsafe (unless encrypted), password is sent in cleartext.");
 	TheBubbleHelper->SetHelp(mHomeFolderControl,
 		"Here you can select the mail folder where all mails \n"
 		"received through this account shall be filed into by default.\n"
@@ -422,24 +420,24 @@ BmPrefsRecvMailView::Initialize()
 	TheBubbleHelper->SetHelp(mFilterChainControl,
 		"Here you can select the filter chain to be used \n"
 		"for every mail received through this account.");
+	for (int i = 0; i < SERVER_FOLDER_COUNT; ++i) {
+		TheBubbleHelper->SetHelp(mServerFolderControls[i],
+			"The folder on the server that Beamap uses for this purpose.\n"
+			"'Automatic' uses the folder the server marks for it,\n"
+			"or else the one with the usual name.\n"
+			"The list is known once the account has connected.");
+	}
 	TheBubbleHelper->SetHelp(mCheckAndSuggestButton,
-		"When you click here, Beam will connect to the server,\n"
+		"When you click here, Beamap will connect to the server,\n"
 		"check which authentication types it supports and select\n"
 		"the most secure.");
-	TheBubbleHelper->SetHelp(mAutoCheckIfPppUpControl,
-		"If you check this, automatic checks take place only if you\n"
-		"have a running dialup-connection.\n"
-		"If you have a permanent connection to the internet, you MUST\n"
-		"uncheck this, otherwise no automatic checks will happen!\n"
-		"Please note that this setting is valid for all accounts, not\n"
-		"just for this one!");
 	TheBubbleHelper->SetHelp(mAcceptedCertControl,
 		"This shows the MD5-fingerprint of the server certificate\n"
 		"which has been permanently accepted in one of the preceeding\n"
 		"sessions.");
 	TheBubbleHelper->SetHelp(mClearAcceptedCertButton,
 		"Pressing this button resets the certificate information for\n"
-		"this account, such that Beam no longer accepts the server's\n"
+		"this account, such that Beamap no longer accepts the server's\n"
 		"certificate automatically.");
 
 	mAccountControl->SetTarget(this);
@@ -450,8 +448,7 @@ BmPrefsRecvMailView::Initialize()
 	mCheckAccountControl->SetTarget(this);
 	mCheckEveryControl->SetTarget(this);
 	mCheckIntervalControl->SetTarget(this);
-	mRemoveMailControl->SetTarget(this);
-	mDeleteMailDelayControl->SetTarget(this);
+	mUseIdleControl->SetTarget(this);
 	mStorePwdControl->SetTarget(this);
 
 	AddItemToMenu(mEncryptionControl->Menu(),
@@ -514,6 +511,9 @@ void
 BmPrefsRecvMailView::SaveData()
 {
 	TheRecvAccountList->Store();
+	TheMailFolderList->UpdateCountExclusionsAsync();
+	if (TheImapBridge)
+		TheImapBridge->AccountsChanged();
 }
 
 /*------------------------------------------------------------------------------*\
@@ -617,13 +617,6 @@ BmPrefsRecvMailView::MessageReceived(BMessage* msg)
 						// rename identity that shares the name with this account:
 						if (correspIdent)
 							TheIdentityList->RenameItem(oldName, newName);
-						BAutolock lock2(TheSmtpAccountList->ModelLocker());
-						for (iter = TheSmtpAccountList->begin(); iter != TheSmtpAccountList->end();
-							++iter) {
-							BmSmtpAccount* acc = dynamic_cast<BmSmtpAccount*>(iter->second.Get());
-							if (acc && acc->AccForSmtpAfterPop() == oldName)
-								acc->AccForSmtpAfterPop(newName);
-						}
 					} else if (source == mLoginControl)
 						mCurrAcc->Username(mLoginControl->Text());
 					else if (source == mPortControl)
@@ -634,9 +627,6 @@ BmPrefsRecvMailView::MessageReceived(BMessage* msg)
 						mCurrAcc->Server(mServerControl->Text());
 					else if (source == mCheckIntervalControl)
 						mCurrAcc->CheckInterval(int16(MAX(0, atoi(mCheckIntervalControl->Text()))));
-					else if (source == mDeleteMailDelayControl)
-						mCurrAcc->DeleteMailDelay(
-							uint16(MAX(0, atoi(mDeleteMailDelayControl->Text()))));
 					else if (source == mClientCertControl)
 						mCurrAcc->ClientCertificate(mClientCertControl->Text());
 					NoticeChange();
@@ -666,20 +656,24 @@ BmPrefsRecvMailView::MessageReceived(BMessage* msg)
 				NoticeChange();
 				break;
 			}
-			case BM_REMOVE_MAIL_CHANGED:
+			case BM_SERVER_FOLDER_SELECTED:
 			{
-				if (mCurrAcc) {
-					bool val = mRemoveMailControl->Value();
-					mCurrAcc->DeleteMailFromServer(val);
-					mDeleteMailDelayControl->SetEnabled(val);
-					if (!val) {
-						mDeleteMailDelayControl->SetTextSilently("");
-						if (mCurrAcc)
-							mCurrAcc->DeleteMailDelay(0);
-					}
-					mDaysLabel->SetHighColor(tint_color(
-						ui_color(B_PANEL_TEXT_COLOR), val ? B_NO_TINT : B_DISABLED_MARK_TINT));
-					mDaysLabel->Invalidate();
+				BmImapAccount* imapAcc = dynamic_cast<BmImapAccount*>(mCurrAcc.Get());
+				int32 index;
+				const char* wireName;
+				if (imapAcc && msg->FindInt32(MSG_SERVER_FOLDER_INDEX, &index) == B_OK
+					&& msg->FindString(MSG_SERVER_FOLDER_WIRE, &wireName) == B_OK
+					&& index >= 0 && index < SERVER_FOLDER_COUNT) {
+					imapAcc->ServerFolder(BmImapAccount::nServerFolderUses[index], wireName);
+					NoticeChange();
+				}
+				break;
+			}
+			case BM_USE_IDLE_CHANGED:
+			{
+				BmImapAccount* imapAcc = dynamic_cast<BmImapAccount*>(mCurrAcc.Get());
+				if (imapAcc) {
+					imapAcc->UseIdle(mUseIdleControl->Value());
 					NoticeChange();
 				}
 				break;
@@ -692,12 +686,6 @@ BmPrefsRecvMailView::MessageReceived(BMessage* msg)
 					mPwdControl->SetText("");
 				if (mCurrAcc)
 					mCurrAcc->PwdStoredOnDisk(val);
-				NoticeChange();
-				break;
-			}
-			case BM_CHECK_IF_PPP_UP_CHANGED:
-			{
-				ThePrefs->SetBool("AutoCheckOnlyIfPPPRunning", mAutoCheckIfPppUpControl->Value());
 				NoticeChange();
 				break;
 			}
@@ -757,23 +745,18 @@ BmPrefsRecvMailView::MessageReceived(BMessage* msg)
 					// ToDo: this should be made asynchronous (using messages):
 					BmString suggestedAuthType;
 					BmString encryptionType;
-					BmPopAccount* popAcc = dynamic_cast<BmPopAccount*>(mCurrAcc.Get());
-					if (popAcc) {
-						BmRef<BmPopper> popper(new BmPopper(mCurrAcc->Key(), popAcc));
-						popper->StartJobInThisThread(BmPopper::BM_CHECK_CAPABILITIES_JOB);
-						suggestedAuthType = popper->SuggestAuthType();
-						if (popper->SupportsTLS())
-							// if server supports STARTTLS, we use it:
-							encryptionType = BmPopAccount::ENCR_STARTTLS;
-					} else {
-						BmImapAccount* imapAcc = dynamic_cast<BmImapAccount*>(mCurrAcc.Get());
-						if (imapAcc) {
-							BmRef<BmImap> imap(new BmImap(mCurrAcc->Key(), imapAcc));
-							imap->StartJobInThisThread(BmImap::BM_CHECK_CAPABILITIES_JOB);
-							suggestedAuthType = imap->SuggestAuthType();
-							if (imap->SupportsTLS())
-								// if server supports STARTTLS, we use it:
-								encryptionType = BmImapAccount::ENCR_STARTTLS;
+					BmImapAccount* imapAcc = dynamic_cast<BmImapAccount*>(mCurrAcc.Get());
+					if (imapAcc) {
+						try {
+							BmImapClient client(imapAcc, BmString("IMAP_") << imapAcc->Key());
+							BmImapClient::ProbeResult probe = client.Probe();
+							suggestedAuthType = probe.suggestedAuth;
+							encryptionType = probe.suggestedEncryption;
+						} catch (imap::Error& e) {
+							BmString text("Could not check the server:\n\n");
+							text << e.what();
+							ShowAlertWithType(text, B_WARNING_ALERT);
+							break;
 						}
 					}
 					if (suggestedAuthType.Length())
@@ -785,6 +768,7 @@ BmPrefsRecvMailView::MessageReceived(BMessage* msg)
 						mEncryptionControl->MarkItem(encryptionType.String());
 					else
 						mEncryptionControl->MarkItem(BM_NoItemLabel.String());
+					EncryptionSelected();
 					NoticeChange();
 				}
 				break;
@@ -817,18 +801,13 @@ BmPrefsRecvMailView::MessageReceived(BMessage* msg)
 				NoticeChange();
 				break;
 			}
-			case BM_ADD_POP_ACCOUNT:
 			case BM_ADD_IMAP_ACCOUNT:
 			{
 				BmString key("new account");
 				for (int32 i = 1; TheRecvAccountList->FindItemByKey(key); ++i) {
 					key = BmString("new account_") << i;
 				}
-				BmRecvAccount* recvAcc;
-				if (msg->what == BM_ADD_POP_ACCOUNT)
-					recvAcc = new BmPopAccount(key.String(), TheRecvAccountList.Get());
-				else
-					recvAcc = new BmImapAccount(key.String(), TheRecvAccountList.Get());
+				BmRecvAccount* recvAcc = new BmImapAccount(key.String(), TheRecvAccountList.Get());
 				TheRecvAccountList->AddItemToList(recvAcc);
 				mAccountControl->MakeFocus(true);
 				mAccountControl->TextView()->SelectAll();
@@ -944,11 +923,12 @@ BmPrefsRecvMailView::ShowAccount(int32 selection)
 	mFilterChainControl->SetEnabled(enabled);
 	mRemoveButton->SetEnabled(enabled);
 	mCheckAccountControl->SetEnabled(enabled);
-	mAutoCheckIfPppUpControl->SetEnabled(enabled);
 	mCheckEveryControl->SetEnabled(enabled);
 	mCheckAndSuggestButton->SetEnabled(enabled);
-	mRemoveMailControl->SetEnabled(enabled);
+	mUseIdleControl->SetEnabled(enabled);
 	mStorePwdControl->SetEnabled(enabled);
+	// IMAP accounts mirror their mailboxes, mails are not filed elsewhere
+	mHomeFolderControl->SetEnabled(false);
 
 	mAuthControl->MakeEmpty();
 
@@ -965,15 +945,12 @@ BmPrefsRecvMailView::ShowAccount(int32 selection)
 		mHomeFolderControl->ClearMark();
 		mFilterChainControl->ClearMark();
 		mCheckAccountControl->SetValue(0);
-		mAutoCheckIfPppUpControl->SetValue(0);
 		mCheckEveryControl->SetValue(0);
-		mRemoveMailControl->SetValue(0);
+		mUseIdleControl->SetValue(0);
 		mStorePwdControl->SetValue(0);
 		mPwdControl->SetEnabled(false);
 		mCheckIntervalControl->SetEnabled(false);
-		mDeleteMailDelayControl->SetEnabled(false);
 		mMinutesLabel->SetHighColor(tint_color(ui_color(B_PANEL_TEXT_COLOR), B_DISABLED_MARK_TINT));
-		mDaysLabel->SetHighColor(tint_color(ui_color(B_PANEL_TEXT_COLOR), B_DISABLED_MARK_TINT));
 		mClientCertControl->SetTextSilently("");
 		mAcceptedCertControl->SetTextSilently("");
 	} else {
@@ -1005,22 +982,16 @@ BmPrefsRecvMailView::ShowAccount(int32 selection)
 													  ? mCurrAcc->FilterChain().String()
 													  : BM_NoItemLabel.String());
 					mCheckAccountControl->SetValue(mCurrAcc->CheckMail());
-					mAutoCheckIfPppUpControl->SetValueSilently(
-						ThePrefs->GetBool("AutoCheckOnlyIfPPPRunning"));
 					mCheckEveryControl->SetValue(mCurrAcc->CheckInterval() > 0 ? 1 : 0);
 					mCheckIntervalControl->SetTextSilently(
 						mCurrAcc->CheckIntervalString().String());
-					mRemoveMailControl->SetValue(mCurrAcc->DeleteMailFromServer());
-					mDeleteMailDelayControl->SetTextSilently(
-						mCurrAcc->DeleteMailDelayString().String());
+					BmImapAccount* imapAcc = dynamic_cast<BmImapAccount*>(mCurrAcc.Get());
+					mUseIdleControl->SetValue(imapAcc && imapAcc->UseIdle());
 					mStorePwdControl->SetValue(mCurrAcc->PwdStoredOnDisk());
 					mPwdControl->SetEnabled(mCurrAcc->PwdStoredOnDisk());
 					mCheckIntervalControl->SetEnabled(mCurrAcc->CheckInterval() > 0);
 					mMinutesLabel->SetHighColor(tint_color(ui_color(B_PANEL_TEXT_COLOR),
 						mCurrAcc->CheckInterval() > 0 ? B_NO_TINT : B_DISABLED_MARK_TINT));
-					mDeleteMailDelayControl->SetEnabled(mCurrAcc->DeleteMailFromServer());
-					mDaysLabel->SetHighColor(tint_color(ui_color(B_PANEL_TEXT_COLOR),
-						mCurrAcc->DeleteMailFromServer() ? B_NO_TINT : B_DISABLED_MARK_TINT));
 					mClientCertControl->SetTextSilently(mCurrAcc->ClientCertificate().String());
 					mAcceptedCertControl->SetTextSilently(mCurrAcc->AcceptedCertID().String());
 				}
@@ -1028,6 +999,74 @@ BmPrefsRecvMailView::ShowAccount(int32 selection)
 		} else
 			mCurrAcc = NULL;
 	}
+	ShowServerFolders();
 	mMinutesLabel->Invalidate();
-	mDaysLabel->Invalidate();
+}
+
+/*------------------------------------------------------------------------------*	ShowServerFolders()
+		-	fills the server folder menus from the account's last known
+			mailbox list (empty until the account has connected once)
+\*------------------------------------------------------------------------------*/
+void
+BmPrefsRecvMailView::ShowServerFolders()
+{
+	BmImapAccount* imapAcc = dynamic_cast<BmImapAccount*>(mCurrAcc.Get());
+	std::vector<BmImapBridge::MailboxEntry> boxes;
+	if (imapAcc && TheImapBridge) {
+		// only mirrored mailboxes can be used, INBOX first
+		std::vector<BmImapBridge::MailboxEntry> all = TheImapBridge->Mailboxes(imapAcc->Name());
+		for (size_t b = 0; b < all.size(); ++b) {
+			if (all[b].selectable && all[b].subscribed)
+				boxes.push_back(all[b]);
+		}
+		std::sort(boxes.begin(), boxes.end(),
+			[](const BmImapBridge::MailboxEntry& a, const BmImapBridge::MailboxEntry& b) {
+				bool aInbox = a.wireName == "INBOX", bInbox = b.wireName == "INBOX";
+				if (aInbox != bInbox)
+					return aInbox;
+				return a.name.ICompare(b.name) < 0;
+			});
+	}
+	for (int i = 0; i < SERVER_FOLDER_COUNT; ++i) {
+		BmMenuControl* control = mServerFolderControls[i];
+		const char* use = BmImapAccount::nServerFolderUses[i];
+		control->MakeEmpty();
+		if (!imapAcc) {
+			control->ClearMark();
+			control->SetEnabled(false);
+			continue;
+		}
+		BmString autoWire = TheImapBridge
+								? TheImapBridge->AutoSpecialMailbox(imapAcc->Name(), use)
+								: BmString();
+		BmString autoLabel("Automatic");
+		BmString chosen = imapAcc->ServerFolder(use);
+		BmString markLabel;
+		for (size_t b = 0; b < boxes.size(); ++b) {
+			if (boxes[b].wireName == autoWire)
+				autoLabel << " (" << boxes[b].name << ")";
+		}
+		if (autoWire.Length() == 0)
+			autoLabel << " (none found)";
+		BMessage* msg = new BMessage(BM_SERVER_FOLDER_SELECTED);
+		msg->AddInt32(MSG_SERVER_FOLDER_INDEX, i);
+		msg->AddString(MSG_SERVER_FOLDER_WIRE, "");
+		AddItemToMenu(control->Menu(), new BMenuItem(autoLabel.String(), msg), this);
+		markLabel = autoLabel;
+		bool separated = false;
+		for (size_t b = 0; b < boxes.size(); ++b) {
+			if (!separated) {
+				control->Menu()->AddSeparatorItem();
+				separated = true;
+			}
+			msg = new BMessage(BM_SERVER_FOLDER_SELECTED);
+			msg->AddInt32(MSG_SERVER_FOLDER_INDEX, i);
+			msg->AddString(MSG_SERVER_FOLDER_WIRE, boxes[b].wireName.String());
+			AddItemToMenu(control->Menu(), new BMenuItem(boxes[b].name.String(), msg), this);
+			if (chosen.Length() && boxes[b].wireName == chosen)
+				markLabel = boxes[b].name;
+		}
+		control->MarkItem(markLabel.String());
+		control->SetEnabled(!boxes.empty());
+	}
 }

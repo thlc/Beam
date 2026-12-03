@@ -52,12 +52,12 @@ rule Distro
 actions Distro
 {
 	echo "making distro $(DISTRO_DIR)" ;
-	rm -rf $(DISTRO_DIR)/TestBeam $(DISTRO_DIR)/logs*
+	rm -rf $(DISTRO_DIR)/TestBeam $(DISTRO_DIR)/logs* $(DISTRO_DIR)/Beam $(DISTRO_DIR)/Beam_DeskbarItem
 	mkdir -p $(DISTRO_DIR)/Icons ;
 	cp -a $(TOP)/resources/iconset* $(DISTRO_DIR)/Icons/ ;
 	find $(DISTRO_DIR)/Icons -maxdepth 2 -name CVS -exec rm -r {} \; ;
 	cp -a $(TOP)/Changes.txt $(DISTRO_DIR)/ ;
-	cp -a $(TOP)/Readme.md $(DISTRO_DIR)/ ;
+	cp -a $(TOP)/Readme.md $(TOP)/screenshot.png $(TOP)/icon.png $(DISTRO_DIR)/ ;
 	cp -a $(TOP)/GnuGeneralPublicLicense.txt $(DISTRO_DIR)/ ;
 	ln -sfn ../add-ons $(DISTRO_DIR)/tools/ ;
 	ln -sfn ../lib $(DISTRO_DIR)/tools/ ;

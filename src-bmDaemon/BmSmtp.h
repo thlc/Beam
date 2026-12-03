@@ -103,8 +103,7 @@ private:
 
 	int32 mState;  // current SMTP-state (refer enum below)
 	enum States {
-		SMTP_AUTH_VIA_POP = 0,
-		SMTP_CONNECT,
+		SMTP_CONNECT = 0,
 		SMTP_HELO,
 		SMTP_STARTTLS,
 		SMTP_AUTH,
@@ -132,7 +131,6 @@ private:
 	// private functions:
 	void StateConnect();
 	void StateHelo();
-	void StateAuthViaPopServer();
 	void StateStartTLS();
 	void StateAuth();
 	void StateSendMails();

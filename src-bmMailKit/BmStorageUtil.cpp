@@ -86,7 +86,8 @@ WatchNode(const node_ref* node, uint32 flags, BHandler* handler)
 		// try again, this time with more node monitors
 		result = watch_node(node, flags, target);
 	}
-	if (result != B_OK)
+	// stopping to watch a file that has been deleted already is fine
+	if (result != B_OK && !(flags == B_STOP_WATCHING && result == B_BAD_VALUE))
 		BM_LOGERR(BmString("Failed to monitor a node: ") << strerror(result));
 	return result;
 }
@@ -115,16 +116,8 @@ MoveToTrash(const entry_ref* refs, int32 count)
 	if (refs && tracker.IsValid()) {
 		BMessage msg(B_DELETE_PROPERTY);
 		BMessage specifier('sref');
-		char buf[1024];
-		for (int i = 0; i < count; ++i) {
-			// add refs through AddData in order to set the array's size
-			// in advance:
-			int32 nmLen = (int32)strlen(refs[i].name);
-			memcpy(buf, &refs[i], sizeof(entry_ref));
-			strcpy(buf + sizeof(entry_ref) - sizeof(char*), refs[i].name);
-			specifier.AddData("refs", B_REF_TYPE, buf,
-				sizeof(const entry_ref) - sizeof(char*) + nmLen + 1, false, count);
-		}
+		for (int i = 0; i < count; ++i)
+			specifier.AddRef("refs", &refs[i]);
 		specifier.AddString("property", "Entry");
 		msg.AddSpecifier(&specifier);
 

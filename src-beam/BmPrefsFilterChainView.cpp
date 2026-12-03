@@ -430,7 +430,7 @@ BmPrefsFilterChainView::Initialize()
 
 	TheBubbleHelper->SetHelp(mChainControl,
 		"Here you can enter a name for this filter chain.\n"
-		"This name is used to identify this filter chain in Beam.");
+		"This name is used to identify this filter chain in Beamap.");
 
 	mChainControl->SetTarget(this);
 

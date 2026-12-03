@@ -262,17 +262,17 @@ BmPrefsIdentityView::Initialize()
 		mIdentListView, "This list view shows every identity you have defined.");
 	TheBubbleHelper->SetHelp(mIdentityControl,
 		"Here you can enter a name for this identity.\n"
-		"This name is used when you select an identity in Beam.");
+		"This name is used when you select an identity in Beamap.");
 	TheBubbleHelper->SetHelp(mMailAddrControl,
 		"Here you can define the mail address this identity will use.\n"
-		"Beam creates the mail address automatically,\n"
+		"Beamap creates the mail address automatically,\n"
 		"but you can override this by specifying the address here.");
 	TheBubbleHelper->SetHelp(mAliasesControl,
 		"Some email providers allow definition of aliases for mail accounts.\n"
 		"In this case mails addressed to any of the aliases will be\n"
 		"delivered to the real account. If you have defined such aliases,\n"
 		"you can enter them here.\n\n"
-		"(This information is used by Beam when trying to determine the\n"
+		"(This information is used by Beamap when trying to determine the\n"
 		"identity to use when replying to mails that were addressed\n"
 		"to one of the aliases).");
 	TheBubbleHelper->SetHelp(
@@ -291,7 +291,7 @@ BmPrefsIdentityView::Initialize()
 	TheBubbleHelper->SetHelp(mIsBucketControl,
 		"Check this if the corresponding receiving account is a catch-all account,\n"
 		"and this identity should be used for unknown addresses\n"
-		"(Beam uses this information when trying to determine\n"
+		"(Beamap uses this information when trying to determine\n"
 		"the identity to use when replying to mails).");
 	TheBubbleHelper->SetHelp(mSignatureControl,
 		"Here you can select the signature to be used \n"

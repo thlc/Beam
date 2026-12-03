@@ -1,0 +1,9 @@
+* OK [CAPABILITY IMAP4rev1 LITERAL+] hi
+* LIST () NIL {0}
+
+* LIST (\X) "\\" "a\"b"
+bm1 OK
+* 1 FETCH (BODY[HEADER.FIELDS (SUBJECT FROM)] {9}
+Subject:
+ BODY[1.2.MIME]<0> NIL)
+bm2 OK

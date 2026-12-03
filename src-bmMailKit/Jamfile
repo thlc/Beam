@@ -17,6 +17,7 @@ DEFINES += BM_BUILDING_BMMAILKIT ;
 SharedLibrary bmMailKit.so : 
 	BmApp.cpp
 	BmBodyPartList.cpp
+	BmMailHtml.cpp
 	BmController.cpp
 	BmDataModel.cpp
 	BmEncoding.cpp
@@ -24,6 +25,7 @@ SharedLibrary bmMailKit.so :
 	BmFilterChain.cpp
 	BmIdentity.cpp
 	BmImapAccount.cpp
+	BmImapBridge.cpp
 	BmMail.cpp
 	BmMailFactory.cpp
 	BmMailFilter.cpp
@@ -35,7 +37,7 @@ SharedLibrary bmMailKit.so :
 	BmMailRef.cpp
 	BmMailRefFilter.cpp
 	BmMailRefList.cpp
-	BmPopAccount.cpp
+	BmPasswordStore.cpp
 	BmPrefs.cpp
 	BmRecvAccount.cpp
 	BmRefManager.cpp

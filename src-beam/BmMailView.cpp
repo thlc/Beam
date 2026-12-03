@@ -19,14 +19,19 @@ using namespace regexx;
 #include "BeamApp.h"
 #include "BmBasics.h"
 #include "BmBodyPartList.h"
+#include "BmBodyFormatSwitch.h"
 #include "BmBodyPartView.h"
 #include "BmEncoding.h"
 using namespace BmEncoding;
 #include "BmGuiUtil.h"
+#include "BmHtmlBodyView.h"
+#include "BmHtmlRenderer.h"
+#include "BmHtmlRendererLoader.h"
 #include "BmLogHandler.h"
 #include "BmMail.h"
 #include "BmMailHeader.h"
 #include "BmMailHeaderView.h"
+#include "BmMailHtml.h"
 #include "BmMailRef.h"
 #include "BmMailRefView.h"
 #include "BmMailView.h"
@@ -222,7 +227,12 @@ BmMailView::BmMailView(BRect frame, bool outbound)
 	  mShowingUrlCursor(false),
 	  mHaveMail(false),
 	  mIncrSearchPos(0),
-	  mDisplayInProgress(false)
+	  mDisplayInProgress(false),
+	  mHtmlBodyView(NULL),
+	  mHtmlChoice(-1),
+	  mHtmlActive(false),
+	  mHasHtmlBody(false),
+	  mFormatSwitch(NULL)
 {
 	mHeaderView = new BmMailHeaderView(NULL);
 	if (outbound)
@@ -234,6 +244,8 @@ BmMailView::BmMailView(BRect frame, bool outbound)
 	AddChild(mBodyPartView);
 	mBodyPartView->MoveTo(mHeaderView->Frame().LeftBottom());
 	mBodyPartView->ResizeTo(0, 0);
+	if (!outbound)
+		mFormatSwitch = new BmBodyFormatSwitch(this);
 	mFont = *be_fixed_font;
 	mFont.SetSize(mFontSize);
 	MakeEditable(outbound);
@@ -268,6 +280,15 @@ BmMailView::~BmMailView()
 {
 	if (mOutbound)
 		delete mHeaderView;
+	// the WebKit view must be shut down, not deleted with the view tree
+	if (mHtmlBodyView) {
+		mHtmlBodyView->RemoveSelf();
+		delete mHtmlBodyView;
+	}
+	if (mFormatSwitch) {
+		mFormatSwitch->RemoveSelf();
+		delete mFormatSwitch;
+	}
 	delete mReadRunner;
 }
 
@@ -395,6 +416,50 @@ BmMailView::MessageReceived(BMessage* msg)
 			{
 				ShowInlinesSeparately(false);
 				JobIsDone(true);  // trigger re-display:
+				break;
+			}
+			case BMM_SWITCH_HTML:
+			{
+				if (mCurrMail && !mShowRaw) {
+					mHtmlChoice = mHtmlActive ? 0 : 1;
+					JobIsDone(true);
+				}
+				break;
+			}
+			case BM_MAILVIEW_SHOWHTML:
+			case BM_MAILVIEW_SHOWPLAIN:
+			{
+				if (mCurrMail) {
+					mHtmlChoice = (msg->what == BM_MAILVIEW_SHOWHTML) ? 1 : 0;
+					ShowRaw(false);
+					JobIsDone(true);
+				}
+				break;
+			}
+			case BM_HTML_LINK_CLICKED:
+			{
+				BmString url = msg->FindString("url");
+				if (url.Length())
+					beamApp->LaunchURL(url);
+				break;
+			}
+			case BM_HTML_CONTEXT_MENU:
+			{
+				BPoint where;
+				if (msg->FindPoint("where", &where) == B_OK)
+					ShowMenu(ConvertFromScreen(where), msg->FindString("url"));
+				break;
+			}
+			case B_SELECT_ALL:
+			case B_COPY:
+			{
+				if (mHtmlActive && mHtmlBodyView) {
+					if (msg->what == B_COPY)
+						mHtmlBodyView->Renderer()->Copy();
+					else
+						mHtmlBodyView->SelectAll();
+				} else
+					inherited::MessageReceived(msg);
 				break;
 			}
 			case BM_RULERVIEW_NEW_POS:
@@ -533,7 +598,9 @@ BmMailView::KeyDown(const char* bytes, int32 numBytes)
 					Window()->CurrentMessage()->ReplaceInt32("modifiers", 0);
 					if (mPartnerMailRefView)
 						mPartnerMailRefView->KeyDown(bytes, numBytes);
-				} else
+				} else if (mHtmlActive && (bytes[0] == B_PAGE_UP || bytes[0] == B_PAGE_DOWN))
+					ScrollHtmlPage(bytes[0] == B_PAGE_DOWN);
+				else
 					inherited::KeyDown(bytes, numBytes);
 				return;
 			}
@@ -668,6 +735,8 @@ void
 BmMailView::FrameResized(float newWidth, float newHeight)
 {
 	inherited::FrameResized(newWidth, newHeight);
+	if (mHtmlBodyView && mHtmlBodyView->Parent() == this)
+		CalculateVerticalOffset();
 	float textWidth = TextRect().Width() + 4;
 	float widenedBy = newWidth - textWidth;
 	if (mBodyPartView) {
@@ -834,7 +903,10 @@ BmMailView::ShowMail(BmMailRef* ref, bool async)
 	try {
 		StopJob();
 		mIncrSearchPos = 0;
+		mHtmlChoice = -1;
 		if (!ref) {
+			HideHtmlBody();
+			UpdateFormatSwitch(false, false);
 			if (DataModel())
 				DetachModel();
 			mHeaderView->ShowHeader(NULL);
@@ -867,7 +939,10 @@ BmMailView::ShowMail(BmMail* mail, bool async)
 	try {
 		StopJob();
 		mIncrSearchPos = 0;
+		mHtmlChoice = -1;
 		if (!mail || mail->InitCheck() != B_OK) {
+			HideHtmlBody();
+			UpdateFormatSwitch(false, false);
 			if (DataModel())
 				DetachModel();
 			mCurrMail = NULL;
@@ -911,6 +986,10 @@ void
 BmMailView::JobIsDone(bool completed)
 {
 	if (completed && mCurrMail && mCurrMail->Header()) {
+		bool htmlShown = false;
+		std::string htmlContent;
+		mailhtml::InlinePartMap htmlParts;
+		BmString htmlSender;
 		mParsingErrors.Truncate(0);
 		ContainerView()->SetErrorText(mParsingErrors);
 		BmString displayText;
@@ -923,6 +1002,8 @@ BmMailView::JobIsDone(bool completed)
 			mRulerView->SetIndicatorPos(mCurrMail->RightMargin());
 		if (body) {
 			mBodyPartView->ShowBody(body);
+			if (!mOutbound)
+				mCurrMail->UpdateAttachmentAttribute();
 			if (mShowRaw) {
 				BM_LOG2(BM_LogMailParse, BmString("displaying raw message"));
 				BmString charset = mCurrMail->DefaultCharset();
@@ -942,8 +1023,85 @@ BmMailView::JobIsDone(bool completed)
 					BmBodyPart* bodyPart = dynamic_cast<BmBodyPart*>(iter->second.Get());
 					DisplayBodyPart(displayBuf, bodyPart);
 				}
+				bool plainIsEmpty = true;
+				for (uint32 i = 0; plainIsEmpty && i < displayBuf.CurrPos(); ++i) {
+					if (!isspace((unsigned char)displayBuf.ByteAt(i)))
+						plainIsEmpty = false;
+				}
+				BmRef<BmBodyPart> htmlPart;
+				if (!mOutbound)
+					htmlPart = body->HtmlTextBody();
+				mHasHtmlBody = htmlPart.Get() != NULL;
+				bool wantHtml = htmlPart && !mBodyPartView->IsUsedForPrinting()
+								&& (mHtmlChoice == 1
+									|| (mHtmlChoice == -1
+										&& (plainIsEmpty
+											|| ThePrefs->GetBool("PreferHtmlPart", false))));
+				std::string html;
+				if (htmlPart) {
+					if (mCurrMail->UserCharset().Length())
+						htmlPart->SuggestCharset(mCurrMail->UserCharset());
+					const BmString& data = htmlPart->DecodedData();
+					html.assign(data.String(), size_t(data.Length()));
+				}
+				if (wantHtml && !mHtmlBodyView) {
+					BmHtmlRenderer* renderer = BmHtmlRendererLoader::Create(BMessenger(this));
+					if (renderer)
+						mHtmlBodyView = new BmHtmlBodyView(renderer, BMessenger(this));
+				}
+				htmlShown = wantHtml && mHtmlBodyView;
+				bool signatureShown = false;
+				if (htmlShown) {
+					// plain parts outside the html alternative (list footers,
+					// for instance) are appended to the html:
+					BmBodyPart* skip = BmBodyPartList::AlternativeGroupOf(htmlPart.Get());
+					if (!skip)
+						skip = htmlPart.Get();
+					BmStringOBuf extraBuf(1024);
+					for (iter = body->begin(); iter != body->end(); ++iter)
+						CollectPlainParts(
+							extraBuf, dynamic_cast<BmBodyPart*>(iter->second.Get()), skip);
+					BmRef<BmBodyPart> textBody = body->EditableTextBody();
+					bool textBodyShown = false;
+					for (BmRef<BmListModelItem> item = textBody.Get(); item; item = item->Parent()) {
+						if (item.Get() == skip)
+							break;
+						if (!item->Parent())
+							textBodyShown = textBody.Get() != NULL;
+					}
+					if (textBodyShown && body->Signature().Length())
+						extraBuf << "-- \n" << body->Signature();
+					BmString extra;
+					extra.Adopt(extraBuf.TheString());
+					if (extra.Length())
+						html += "<hr><pre>"
+								+ mailhtml::EscapeText(std::string(extra.String(), size_t(extra.Length())))
+								+ "</pre>";
+					mailhtml::InlinePartMap parts;
+					std::vector<std::string> ids = mailhtml::ReferencedContentIds(html);
+					for (size_t i = 0; i < ids.size(); ++i) {
+						BmRef<BmBodyPart> part = body->FindPartByContentId(ids[i].c_str());
+						if (!part || part->IsMultiPart())
+							continue;
+						const BmString& data = part->DecodedData();
+						mailhtml::InlinePart inlinePart;
+						inlinePart.mimeType = part->MimeType().String();
+						inlinePart.data.assign(data.String(), size_t(data.Length()));
+						parts[ids[i]] = inlinePart;
+					}
+					htmlContent = html;
+					htmlParts = parts;
+					htmlSender = mCurrMail->Header()->GetAddressList(BM_FIELD_FROM)
+									 .FirstAddress()
+									 .AddrSpec();
+					signatureShown = true;
+					displayBuf.TheString().Truncate(0);
+				} else if (plainIsEmpty && htmlPart) {
+					std::string text = mailhtml::ToText(html);
+					displayBuf << BmString(text.data(), int32(text.size()));
+				}
 				// add signature, if any:
-				if (body->Signature().Length()) {
+				if (!signatureShown && body->Signature().Length()) {
 					uint32 len = displayBuf.CurrPos();
 					if (!len || displayBuf.ByteAt(len - 1) != '\n')
 						displayBuf << "\n";
@@ -997,6 +1155,16 @@ BmMailView::JobIsDone(bool completed)
 		SetText(displayText.String(), displayText.Length(), textRunArray);
 		free(textRunArray);
 		mHeaderView->ShowHeader(mCurrMail->Header());
+		UpdateFormatSwitch(mHasHtmlBody && !mShowRaw && !mBodyPartView->IsUsedForPrinting(),
+			htmlShown);
+		mHtmlActive = htmlShown;
+		if (htmlShown) {
+			if (!mHtmlBodyView->Parent())
+				AddChild(mHtmlBodyView);
+			CalculateVerticalOffset();
+			mHtmlBodyView->ShowHtml(htmlContent, htmlParts, htmlSender);
+		} else
+			HideHtmlBody();
 		BM_LOG2(BM_LogMailParse, BmString("done, mail is visible"));
 		ContainerView()->UnsetBusy();
 		ScrollTo(0, 0);
@@ -1017,6 +1185,7 @@ BmMailView::JobIsDone(bool completed)
 	} else {
 		BM_LOG2(BM_LogMailParse, BmString("setting empty mail into textview"));
 		mHeaderView->ShowHeader(NULL);
+		UpdateFormatSwitch(false, false);
 		SetText("");
 		ContainerView()->UnsetBusy();
 		ContainerView()->SetErrorText(BM_DEFAULT_STRING);
@@ -1078,6 +1247,11 @@ BmMailView::HandleIncrementalSearchKeys(const char* bytes, int32 numBytes)
 void
 BmMailView::IncrementalSearch(const BmString& search, bool next)
 {
+	if (mHtmlActive && mHtmlBodyView) {
+		if (search.Length())
+			mHtmlBodyView->Renderer()->Find(search.String(), true);
+		return;
+	}
 	if (search.Length()) {
 		BmString mailtext = Text();
 		int32 newPos = mailtext.IFindFirst(search, mIncrSearchPos + (next ? 1 : 0));
@@ -1136,7 +1310,9 @@ BmMailView::DisplayBodyPart(BmStringOBuf& displayBuf, BmBodyPart* bodyPart)
 				}
 				displayBuf << "- - - - - - - - - - - - - - - - - - - -\n\n";
 			}
-			bodyPart->SuggestCharset(mCurrMail->DefaultCharset());
+			// each part keeps its own (or sniffed) charset unless the user chose one
+			if (mCurrMail->UserCharset().Length())
+				bodyPart->SuggestCharset(mCurrMail->UserCharset());
 			if (bodyPart->IsBinary()) {
 				// Binary subparts are not automatically being converted to local
 				// newlines. Since we are going to display this binary subpart
@@ -1166,6 +1342,92 @@ BmMailView::DisplayBodyPart(BmStringOBuf& displayBuf, BmBodyPart* bodyPart)
 			DisplayBodyPart(displayBuf, subPart);
 		}
 	}
+}
+
+/*------------------------------------------------------------------------------*\
+	CollectPlainParts( displayBuf, bodyPart, skip)
+		-	appends the inline plain-text parts that are not inside skip
+\*------------------------------------------------------------------------------*/
+void
+BmMailView::CollectPlainParts(BmStringOBuf& displayBuf, BmBodyPart* bodyPart, BmBodyPart* skip)
+{
+	if (!bodyPart || bodyPart == skip)
+		return;
+	if (bodyPart->IsMultiPart()) {
+		BmModelItemMap::const_iterator iter;
+		for (iter = bodyPart->begin(); iter != bodyPart->end(); ++iter)
+			CollectPlainParts(displayBuf, dynamic_cast<BmBodyPart*>(iter->second.Get()), skip);
+		return;
+	}
+	if (!bodyPart->ShouldBeShownInline())
+		return;
+	// each part keeps its own (or sniffed) charset unless the user chose one
+	if (mCurrMail->UserCharset().Length())
+		bodyPart->SuggestCharset(mCurrMail->UserCharset());
+	if (displayBuf.CurrPos())
+		displayBuf << "\n";
+	displayBuf << bodyPart->DecodedData();
+}
+
+/*------------------------------------------------------------------------------*\
+	HideHtmlBody()
+		-	takes the HTML view out of the mail view (it is kept for reuse)
+\*------------------------------------------------------------------------------*/
+void
+BmMailView::HideHtmlBody()
+{
+	mHtmlActive = false;
+	if (mHtmlBodyView && mHtmlBodyView->Parent()) {
+		RemoveChild(mHtmlBodyView);
+		CalculateVerticalOffset();
+	}
+}
+
+/*------------------------------------------------------------------------------*\
+	UpdateFormatSwitch( show, html)
+		-	shows the plain/HTML switch left of the horizontal scroll bar,
+			or takes it out
+\*------------------------------------------------------------------------------*/
+void
+BmMailView::UpdateFormatSwitch(bool show, bool html)
+{
+	if (!mFormatSwitch || !mScrollView)
+		return;
+	mFormatSwitch->SetHtml(html);
+	mScrollView->ShowBottomView(mFormatSwitch, mFormatSwitch->PreferredWidth(), show);
+}
+
+/*------------------------------------------------------------------------------*\
+	CalculateVerticalOffset()
+		-	the HTML view (the last child, below header and attachments) fills
+			the visible height that header and attachments leave
+\*------------------------------------------------------------------------------*/
+void
+BmMailView::CalculateVerticalOffset()
+{
+	if (mHtmlBodyView && mHtmlBodyView->Parent() == this) {
+		float others = 0;
+		for (int32 i = 0; i < CountChildren(); ++i) {
+			BView* child = ChildAt(i);
+			if (child != mHtmlBodyView)
+				others += child->Frame().Height();
+		}
+		float height = MAX(100.0f, Frame().Height() - others - 2);
+		float width = Frame().Width();
+		if (mHtmlBodyView->Frame().Width() != width || mHtmlBodyView->Frame().Height() != height)
+			mHtmlBodyView->ResizeTo(width, height);
+	}
+	inherited::CalculateVerticalOffset();
+}
+
+/*------------------------------------------------------------------------------*\
+	ScrollHtmlPage( down)
+\*------------------------------------------------------------------------------*/
+void
+BmMailView::ScrollHtmlPage(bool down)
+{
+	if (mHtmlActive && mHtmlBodyView)
+		mHtmlBodyView->Renderer()->ScrollPage(down);
 }
 
 /*------------------------------------------------------------------------------*\
@@ -1267,7 +1529,7 @@ BmMailView::WriteStateInfo()
 		-
 \*------------------------------------------------------------------------------*/
 void
-BmMailView::ShowMenu(BPoint point)
+BmMailView::ShowMenu(BPoint point, const char* htmlUrl)
 {
 	BPopUpMenu* theMenu = new BPopUpMenu("MailViewMenu", false, false);
 
@@ -1294,9 +1556,23 @@ BmMailView::ShowMenu(BPoint point)
 		item->SetTarget(this);
 		item->SetMarked(ShowInlinesSeparately());
 		theMenu->AddItem(item);
+		if (mHasHtmlBody) {
+			item = new BMenuItem("Show HTML version",
+				new BMessage(mHtmlActive ? BM_MAILVIEW_SHOWPLAIN : BM_MAILVIEW_SHOWHTML));
+			item->SetTarget(this);
+			item->SetMarked(mHtmlActive);
+			theMenu->AddItem(item);
+		}
 		theMenu->AddSeparatorItem();
 
-		if (IsOverURL(point)) {
+		if (htmlUrl && *htmlUrl) {
+			BMessage* msg = new BMessage(BM_MAILVIEW_COPY_URL);
+			msg->AddString("url", htmlUrl);
+			item = new BMenuItem("Copy URL to clipboard", msg);
+			item->SetTarget(this);
+			theMenu->AddItem(item);
+			theMenu->AddSeparatorItem();
+		} else if (!mHtmlActive && IsOverURL(point)) {
 			BMessage* msg = new BMessage(BM_MAILVIEW_COPY_URL);
 			int32 currPos = OffsetAt(point);
 			BmTextRunMap::const_iterator run = TextRunInfoAt(currPos);
@@ -1309,6 +1585,8 @@ BmMailView::ShowMenu(BPoint point)
 
 		if (mCurrMail && mCurrMail->Body()) {
 			BmRef<BmBodyPart> textBody(mCurrMail->Body()->EditableTextBody());
+			if (!textBody || mHtmlActive)
+				textBody = mCurrMail->Body()->HtmlTextBody();
 			if (textBody) {
 				BMenu* menu = new BMenu("Try charset");
 				menu->SetFont(&font);
@@ -1374,6 +1652,37 @@ BmMailViewContainer::BmMailViewContainer(minimax minmax, BmMailView* target)
 		-
 \*------------------------------------------------------------------------------*/
 BmMailViewContainer::~BmMailViewContainer() {}
+
+/*------------------------------------------------------------------------------*\
+	ShowBottomView( view, width, show)
+		-
+\*------------------------------------------------------------------------------*/
+void
+BmMailViewContainer::ShowBottomView(BView* view, float width, bool show)
+{
+	if (!view || !mHScroller)
+		return;
+	if (show == (view->Parent() == this))
+		return;
+	if (show) {
+		BRect scrollerFrame = mHScroller->Frame();
+		BmBodyFormatSwitch* formatSwitch = dynamic_cast<BmBodyFormatSwitch*>(view);
+		if (formatSwitch) {
+			formatSwitch->FitHeight(scrollerFrame.Height());
+			width = formatSwitch->PreferredWidth();
+		}
+		view->MoveTo(scrollerFrame.left, scrollerFrame.top);
+		view->ResizeTo(width - 1, scrollerFrame.Height());
+		AddChild(view);
+		mHScroller->MoveBy(width, 0);
+		mHScroller->ResizeBy(-width, 0);
+	} else {
+		width = view->Frame().Width() + 1;
+		RemoveChild(view);
+		mHScroller->MoveBy(-width, 0);
+		mHScroller->ResizeBy(width, 0);
+	}
+}
 
 /*------------------------------------------------------------------------------*\
 	( )

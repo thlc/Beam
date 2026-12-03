@@ -9,6 +9,7 @@
 #define _BmDeskbarView_h
 
 #include <map>
+#include <vector>
 
 #include <Entry.h>
 #include <Message.h>
@@ -75,6 +76,9 @@ private:
 	BBitmap* mCurrIcon;
 	entry_ref mMailboxRef;
 	NewMailMap mNewMailMap;
+	// folders whose new mails do not count (Trash, spam), from Beam
+	std::vector<entry_ref> mExcludedRefs;
+	bigtime_t mLastMailboxRequest;
 };
 
 #endif

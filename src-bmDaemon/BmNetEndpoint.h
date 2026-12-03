@@ -10,6 +10,8 @@
 
 #ifdef BEAM_FOR_BONE
 #include <netinet/in.h>
+
+#include <atomic>
 #endif
 #include <Message.h>
 #include <NetAddress.h>
@@ -47,6 +49,9 @@ public:
 	virtual void SetTimeout(int32 timeout);
 
 	inline bool IsStopRequested() { return mStopRequested; }
+	// long operations (TLS handshake) give up soon after *flag becomes true
+	void SetAbortFlag(const std::atomic<bool>* flag) { mAbort = flag; }
+	bool IsAborted() const { return mAbort && *mAbort; }
 
 	// message component definitions for additional info:
 	static const char* const MSG_CLIENT_CERT_NAME;
@@ -60,6 +65,7 @@ protected:
 	BMessage mAdditionalInfo;
 	bool mStopRequested;
 	BmString mNewAcceptedCertID;
+	const std::atomic<bool>* mAbort;
 };
 
 #endif

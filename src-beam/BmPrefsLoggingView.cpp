@@ -147,7 +147,7 @@ BmPrefsLoggingView::Initialize()
 		"work properly, increasing this setting might help.");
 	TheBubbleHelper->SetHelp(mLogMailParseControl,
 		"This is for debugging only!\n"
-		"If you think Beam is displaying a specific mail\n"
+		"If you think Beamap is displaying a specific mail\n"
 		"incorrectly, increasing this setting may help to\n"
 		"find out what is going wrong.");
 	TheBubbleHelper->SetHelp(mLogMailTrackingControl,
@@ -168,18 +168,18 @@ BmPrefsLoggingView::Initialize()
 	TheBubbleHelper->SetHelp(mLogModelControllerControl,
 		"This is for debugging only!\n"
 		"This setting concerns the internal passing of information.\n"
-		"So if you think Beam is not reacting on state changes properly\n"
+		"So if you think Beamap is not reacting on state changes properly\n"
 		"(like when you move mails or switch to another folder),\n"
 		"increasing this setting may help to find out what is going wrong.");
 	TheBubbleHelper->SetHelp(mLogRefCountControl,
 		"This is for debugging only!\n"
 		"Increasing this setting will log more details about\n"
 		"the memory allocation/deallocation that is going on.\n"
-		"This may help if Beam seems to be leaking memory or\n"
+		"This may help if Beamap seems to be leaking memory or\n"
 		"is crashing even (gasp!).");
 	const char* t
 		= "With minimum and maximum size, you can control the size of logfiles.\n"
-		  "When Beam starts, every logfile is checked against the maximum size\n"
+		  "When Beamap starts, every logfile is checked against the maximum size\n"
 		  "and if it exceeds that size, the file is cut back (from the front)\n"
 		  "to the given minium size.";
 	TheBubbleHelper->SetHelp(mMaxLogfileSizeControl, t);

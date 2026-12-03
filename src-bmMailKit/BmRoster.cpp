@@ -5,6 +5,12 @@
  * Authors:
  *		Oliver Tappe <beam@hirschkaefer.de>
  */
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+#include <Directory.h>
+#include <Entry.h>
 #include <FindDirectory.h>
 #include <Path.h>
 
@@ -31,20 +37,50 @@ BmRoster::BmRoster()
 	if (BeamInTestMode)
 		// in order to avoid clobbering precious settings,
 		// we use a different settings-folder  in testmode:
-		mSettingsPath << "/Beam_Test";
+		mSettingsPath << "/Beamap_Test";
 	else if (BeamInDevelMode)
 		// in order to avoid clobbering precious settings,
 		// we use a different settings-folder  in devel-mode:
-		mSettingsPath << "/Beam_Devel";
-	else
-		// standard settings folder:
-		mSettingsPath << "/Beam";
+		mSettingsPath << "/Beamap_Devel";
+	else {
+		mSettingsPath << "/Beamap";
+		ImportBeamSettings(path.Path());
+	}
 
 	SetupFolder(mSettingsPath + "/MailCache/", &mMailCacheFolder);
 	SetupFolder(mSettingsPath + "/StateInfo/", &mStateInfoFolder);
 
 	// Determine our own FQDN from network settings file, if possible:
 	FetchOwnFQDN();
+}
+
+/*------------------------------------------------------------------------------*\
+	ImportBeamSettings()
+		-	Beamap is a fork of Beam: on first start, copy Beam's settings
+			(accounts, prefs, IMAP state) with their attributes. Beam's folder
+			is left untouched.
+\*------------------------------------------------------------------------------*/
+void
+BmRoster::ImportBeamSettings(const char* settingsDir)
+{
+	BmString beamPath = BmString(settingsDir) << "/Beam";
+	BEntry beamEntry(beamPath.String());
+	if (BEntry(mSettingsPath.String()).Exists() || !beamEntry.IsDirectory())
+		return;
+
+	BmString tmpPath = mSettingsPath + ".import";
+	BmString cmd = BmString("rm -rf '") << tmpPath << "' && mkdir '" << tmpPath
+		<< "' && copyattr -d -r -- '" << beamPath << "' '" << tmpPath << "'";
+	if (system(cmd.String()) == 0) {
+		BEntry copied((tmpPath + "/Beam").String());
+		BDirectory settings(settingsDir);
+		if (copied.MoveTo(&settings, mSettingsPath.String() + strlen(settingsDir) + 1)
+				== B_OK) {
+			BEntry(tmpPath.String()).Remove();
+			return;
+		}
+	}
+	fprintf(stderr, "Beamap: could not import settings from %s\n", beamPath.String());
 }
 
 /*------------------------------------------------------------------------------*\

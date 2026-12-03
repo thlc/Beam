@@ -18,9 +18,4 @@
 \*------------------------------------------------------------------------------*/
 IMPEXPBMDAEMON BmString OwnDomain(BmString fqdn = "");
 
-/*------------------------------------------------------------------------------*\*\
-	utility function that checks if PPP is up and running:
-\*------------------------------------------------------------------------------*/
-IMPEXPBMDAEMON bool IsPPPRunning();
-
 #endif

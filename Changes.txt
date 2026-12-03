@@ -1,3 +1,108 @@
+change-history of Beamap (fork of Beam with native IMAP):
+
+< 2026-12-02: Beamap 2.0.0 >
+
+General:
+	*	renamed to Beamap: binary, signature application/x-vnd.beamap, settings
+		in ~/config/settings/Beamap, logs in /var/log/beamap. On first start the
+		settings of an existing Beam installation are copied; Beam's own files
+		are not changed.
+	*	the User-Agent / X-Mailer header carries the version again
+		("Beamap 2.0.0" instead of "Beam E-Mail application")
+
+Native IMAP (replaces the old IMAP and POP3 support):
+	*	one persistent session per account: new mail is pushed immediately
+		(IDLE), resyncs are cheap (CONDSTORE/QRESYNC)
+	*	every subscribed mailbox is mirrored locally as regular Haiku mail
+		files, so Tracker queries and the Deskbar replicant keep working
+	*	read/replied/flagged state, moving and deleting mails (via the server's
+		Trash) are synchronized both ways
+	*	folders can be created, renamed, deleted and (un)subscribed;
+		non-ASCII folder names are supported
+	*	drafts and sent mails are stored on the server; the server folders
+		used for Trash, Drafts, Sent and Spam can be chosen per account
+	*	new mails in Trash and Spam are not counted
+	*	changes made offline are queued and replayed on reconnect
+	*	TLS (STARTTLS or implicit) with hostname check; a certificate can be
+		accepted permanently. Authentication: CRAM-MD5, PLAIN, LOGIN
+	*	safety rails: EXPUNGE never removes mails other clients marked as
+		deleted; on moves between accounts the old copy is expunged only after
+		the upload succeeded; when the server resets a mailbox (UIDVALIDITY)
+		the old local copies go to the folder "IMAP quarantine" instead of
+		being deleted
+	*	folders of a removed account become plain local folders
+
+Removed:
+	*	POP3, including SMTP-after-POP
+	*	the dependency on the BeOS Mail Kit
+	*	the option "Automatically check for mails only if PPP is up"; it was
+		on by default and silently prevented automatic checks
+
+Passwords:
+	*	"Remember password" (formerly "Store password on disk (UNSAFE!)") keeps
+		the password in the Haiku keystore instead of the settings files;
+		passwords found in older settings, including those imported from Beam,
+		are moved there on first start. Haiku asks once to allow Beamap
+		access to the keyring.
+
+HTML mails:
+	*	the HTML part of a mail can be shown rendered with the system's WebKit
+		engine (as used by WebPositive). Plain text stays the default; the
+		preference "Show mails as" (General) or "Toggle HTML view"
+		(Message menu, context menu) or the "Plain text | HTML" switch left of
+		the horizontal scroll bar switches. Mails with only an HTML part
+		are always rendered, and quoted as text when replying.
+	*	JavaScript never runs. Images embedded in the mail are shown; remote
+		content (images, style sheets, fonts) is blocked until "Load remote
+		content" is clicked, or always loaded for senders marked with
+		"Always load from <sender>" or whole domains marked with "Always load
+		from @domain" (kept in ~/config/settings/Beamap/RemoteContentSenders);
+		the preferences page General > Remote content lists these entries to
+		add or revoke them
+	*	links open in the web browser
+	*	the HTML part of a multipart/alternative mail and its embedded images
+		no longer show up as attachments
+	*	without the HtmlView add-on (or WebKit) the HTML part is shown as text
+	*	the attachment icon is shown only for real attachments: the HTML
+		version of a mail, its embedded images and inline text parts no
+		longer count. Mails stored by older versions are corrected when
+		displayed, or for a whole folder with "Recreate cache"; the icon
+		also disappears again when the flag is cleared
+
+Charsets:
+	*	each part of a mail is decoded with its own charset; before, all
+		parts used the charset of the main text
+	*	parts without a charset (or declared US-ASCII) are checked for a
+		<meta charset> (HTML) and for valid UTF-8; a UTF-8 BOM always wins
+	*	ISO-8859-1 and US-ASCII are decoded as Windows-1252, so curly quotes,
+		dashes and the euro sign from mislabelled mails show up
+
+User interface:
+	*	the header view above a mail no longer lists empty fields (an empty
+		Cc or User-Agent line); the '?' marker in the header lists is not
+		needed anymore and is ignored
+	*	the state of each IMAP account is shown at the right end of the menu
+		bar instead of the window title: green dot when up to date, spinner
+		while connecting or syncing, red cross on failure; the tooltip gives
+		the details
+	*	fixed a crash when saving the preferences after removing an account
+		together with its identities
+	*	the icon set is chosen from a menu in the preferences
+	*	no more truncated labels in the preferences and the main window;
+		wider dropdowns in the compose window
+	*	fixed a crash in the undo buffer of the mail editor (WrappingTextView)
+
+Build:
+	*	built as C++14 (gcc 13 or later), warnings are errors
+	*	needs haikuwebkit_devel for the HtmlView add-on
+	*	scripts/make-hpkg.sh builds Beamap and packs it as a Haiku package
+
+From upstream Beam since 1.2.2 (2020-2026):
+	*	fetch mails with UID FETCH BODY[] (fixes empty mail lists on iCloud)
+	*	time_t values stay int32 in settings messages (compatibility)
+	*	fixed a crash in list views without a data model, compiler warnings,
+		spam filter preferences layout; GitHub Actions CI
+
 change-history of Beam:
 
 < 2008-03-27: added tag 'rel-1-1-2' >

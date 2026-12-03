@@ -1,0 +1,81 @@
+SUMMARY="A mail client with native IMAP support"
+DESCRIPTION="Beamap is a mail client for Haiku, forked from Beam (BEware, \
+Another Mailer). It mirrors IMAP accounts locally as regular Haiku mail files \
+and sends mail via SMTP. It can be installed alongside Beam; on first start \
+it copies Beam's settings.
+
+Main features
+
+- Native IMAP: every subscribed mailbox is mirrored locally as regular Haiku \
+mail files, so Tracker queries keep working
+- A persistent connection pushes new mail immediately (IDLE) and syncs \
+efficiently (CONDSTORE/QRESYNC)
+- Read/replied/flagged state, moving and deleting mails are synchronized both \
+ways; offline changes are replayed on reconnect
+- Folders can be created, renamed, deleted and (un)subscribed
+- Drafts and sent mails are stored on the server
+- TLS (STARTTLS or implicit), CRAM-MD5, PLAIN and LOGIN authentication
+- SMTP authentication (PLAIN, LOGIN, CRAM-MD5, DIGEST-MD5)
+- HTML mails are shown with the system's WebKit engine; remote content \
+is blocked unless allowed per mail or per sender
+- Fully MIME compliant, fast with large mail folders
+- Identities, multiple (dynamic) signatures, SIEVE filters and a SPAM filter
+- Customizable shortcuts and icon sets"
+HOMEPAGE="https://github.com/thlc/Beamap"
+COPYRIGHT="2000-2015 Oliver Tappe
+	2016-2026 Adrien Destugues, Jérôme Duval, Humdinger, Reznikov Sergei
+	2026 Thomas Lecomte"
+LICENSE="GNU GPL v2"
+REVISION="1"
+SOURCE_URI="https://github.com/thlc/Beamap/archive/v$portVersion.tar.gz"
+CHECKSUM_SHA256="c8c7bf012e568c8565dc3aac1d829c9c1116c6e5a66bda8fe44d98acb9bb8adc"
+SOURCE_FILENAME="beamap-$portVersion.tar.gz"
+SOURCE_DIR="Beamap-$portVersion"
+
+ARCHITECTURES="all !x86_gcc2"
+SECONDARY_ARCHITECTURES="x86"
+
+PROVIDES="
+	beamap$secondaryArchSuffix = $portVersion
+	app:Beamap = $portVersion
+	"
+REQUIRES="
+	haiku$secondaryArchSuffix
+	lib:libcrypto$secondaryArchSuffix
+	lib:libiconv$secondaryArchSuffix
+	lib:liblayout$secondaryArchSuffix
+	lib:libpcre$secondaryArchSuffix
+	lib:libpcreposix$secondaryArchSuffix
+	lib:libssl$secondaryArchSuffix
+	lib:libwebkitlegacy$secondaryArchSuffix
+	"
+
+BUILD_REQUIRES="
+	haiku${secondaryArchSuffix}_devel
+	devel:libcrypto$secondaryArchSuffix
+	devel:libiconv$secondaryArchSuffix
+	devel:liblayout$secondaryArchSuffix >= 1.4.1
+	devel:libpcre$secondaryArchSuffix >= 1.2.9
+	devel:libssl$secondaryArchSuffix
+	devel:libwebkitlegacy$secondaryArchSuffix
+	"
+BUILD_PREREQUIRES="
+	cmd:bison
+	cmd:flex
+	cmd:gcc$secondaryArchSuffix >= 13
+	cmd:jam
+	"
+
+BUILD()
+{
+	jam -q # parallel builds are broken
+	jam distro
+}
+
+INSTALL()
+{
+	mkdir -p $appsDir/Beamap
+	cp -a generated/distro-haiku/. $appsDir/Beamap
+
+	addAppDeskbarSymlink $appsDir/Beamap/Beamap
+}

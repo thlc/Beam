@@ -5,6 +5,7 @@ SubDirHdrs $(TOP) src-bmBase ;
 SubDirHdrs $(TOP) src-bmRegexx ;
 SubDirHdrs $(TOP) src-bmMailKit ;
 SubDirHdrs $(TOP) src-bmDaemon ;
+SubDirHdrs $(TOP) src-bmDaemon imap ;
 SubDirHdrs $(TOP) src-bmGuiBase ;
 SubDirHdrs $(TOP) src-deskbarItem ;
 
@@ -19,6 +20,7 @@ if $(OS) != HAIKU {
 # <pe-src>
 StaticLibrary beamInParts.a : 
 	BeamApp.cpp
+	BmBodyFormatSwitch.cpp
 	BmBodyPartView.cpp
 	BmGuiRoster.cpp
 	BmGuiUtil.cpp
@@ -29,6 +31,8 @@ StaticLibrary beamInParts.a :
 	BmMailEditWin.cpp
 	BmMailFolderView.cpp
 	BmMailHeaderView.cpp
+	BmImapActions.cpp
+	BmImapFoldersWin.cpp
 	BmMailMover.cpp
 	BmMailNavigator.cpp
 	BmMailRefFilterControl.cpp
@@ -45,6 +49,7 @@ StaticLibrary beamInParts.a :
 	BmPrefsGeneralView.cpp
 	BmPrefsIdentityView.cpp
 	BmPrefsLoggingView.cpp
+	BmPrefsRemoteContentView.cpp
 	BmPrefsMailConstrView.cpp
 	BmPrefsMailReadView.cpp
 	BmPrefsRecvMailView.cpp
@@ -56,6 +61,10 @@ StaticLibrary beamInParts.a :
 	BmResources.cpp
 	BmRulerView.cpp
 	BmToolbarButton.cpp
+	BmHtmlBodyView.cpp
+	BmHtmlRendererLoader.cpp
+	BmRemoteContentAllowlist.cpp
+	BmImapStatusView.cpp
 	BmWindow.cpp
 	;
 # </pe-src>
@@ -63,7 +72,7 @@ StaticLibrary beamInParts.a :
 MakeLocate beamInParts.a : [ FDirName $(OBJECTS_DIR) lib ] ;
 
 # <pe-src>
-Application Beam : 
+Application Beamap : 
 	Beam.cpp
 	: 	
 		beamInParts.a
@@ -79,10 +88,10 @@ Application Beam :
 ResComp BmIcons.rsrc : BmIcons.rdef ;
 ResComp BmAppResources.rsrc	: BmAppResources.rdef ;
 
-XRes Beam 
+XRes Beamap 
 	: 
 		BmIcons.rsrc 
 		BmAppResources.rsrc
 	;
 
-MimeSet Beam ;
+MimeSet Beamap ;

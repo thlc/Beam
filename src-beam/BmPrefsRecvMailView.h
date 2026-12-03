@@ -86,15 +86,14 @@ class BmPrefsRecvMailView : public BmPrefsView {
 		BM_HOME_FOLDER_SELECTED = 'bmHS',
 		BM_CHECK_MAIL_CHANGED = 'bmCC',
 		BM_CHECK_EVERY_CHANGED = 'bmCE',
-		BM_REMOVE_MAIL_CHANGED = 'bmRC',
+		BM_USE_IDLE_CHANGED = 'bmUI',
 		BM_PWD_STORED_CHANGED = 'bmPC',
 		BM_CHECK_AND_SUGGEST = 'bmCS',
-		BM_ADD_POP_ACCOUNT = 'bmAP',
 		BM_ADD_IMAP_ACCOUNT = 'bmAI',
 		BM_REMOVE_ACCOUNT = 'bmRA',
-		BM_CHECK_IF_PPP_UP_CHANGED = 'bmCP',
 		BM_CLIENT_CERT_SELECTED = 'bmCT',
-		BM_CLEAR_ACCEPTED_CERT = 'bmCA'
+		BM_CLEAR_ACCEPTED_CERT = 'bmCA',
+		BM_SERVER_FOLDER_SELECTED = 'bmSF'
 	};
 
 public:
@@ -123,6 +122,10 @@ public:
 private:
 	void AuthTypeSelected();
 	void EncryptionSelected();
+	void ShowServerFolders();
+
+	enum { SERVER_FOLDER_COUNT = 4 };
+	BmMenuControl* mServerFolderControls[SERVER_FOLDER_COUNT];
 
 	BmListViewController* mAccListView;
 	BmTextControl* mAccountControl;
@@ -131,7 +134,6 @@ private:
 	BmTextControl* mPwdControl;
 	BmTextControl* mServerControl;
 	BmTextControl* mCheckIntervalControl;
-	BmTextControl* mDeleteMailDelayControl;
 	BmTextControl* mClientCertControl;
 	BmTextControl* mAcceptedCertControl;
 	BmMenuControl* mEncryptionControl;
@@ -139,19 +141,16 @@ private:
 	BmMenuControl* mFilterChainControl;
 	BmMenuControl* mHomeFolderControl;
 	BmCheckControl* mCheckAccountControl;
-	BmCheckControl* mRemoveMailControl;
+	BmCheckControl* mUseIdleControl;
 	BmCheckControl* mStorePwdControl;
 	BmCheckControl* mCheckEveryControl;
-	BmCheckControl* mAutoCheckIfPppUpControl;
 
 	MButton* mCheckAndSuggestButton;
-	MButton* mAddPopButton;
 	MButton* mAddImapButton;
 	MButton* mRemoveButton;
 	MButton* mSelectClientCertButton;
 	MButton* mClearAcceptedCertButton;
 	MStringView* mMinutesLabel;
-	MStringView* mDaysLabel;
 
 	BFilePanel* mClientCertPanel;
 

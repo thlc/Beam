@@ -189,7 +189,12 @@ BmListViewItem*
 BmBodyPartView::CreateListViewItem(BmListModelItem* item, BMessage*)
 {
 	BmBodyPart* modelItem = dynamic_cast<BmBodyPart*>(item);
-	if (mShowAllParts || (!modelItem->IsMultiPart() && !modelItem->ShouldBeShownInline())) {
+	if (mShowAllParts)
+		return new BmBodyPartItem(this, item);
+	BmRef<BmListModel> model = modelItem->ListModel();
+	BmBodyPartList* body = dynamic_cast<BmBodyPartList*>(model.Get());
+	if (!modelItem->IsMultiPart() && !modelItem->ShouldBeShownInline()
+		&& !(!mEditable && body && body->IsRenderedWithHtmlBody(modelItem))) {
 		return new BmBodyPartItem(this, item);
 	} else {
 		return NULL;
@@ -837,7 +842,7 @@ BmBodyPartView::ItemInvoked(int32 index)
 				BmString s("ATTENTION!\n\n");
 				s << "The attachment has been declared to be of type \n\n\t" << bodyPart->MimeType()
 				  << "\n\nbut Haiku thinks it is in fact of type\n\n\t" << realMT
-				  << "\n\nWhat would you like Beam to do?";
+				  << "\n\nWhat would you like Beamap to do?";
 				BmString openReal = BmString("Open as ") << realMT;
 				BmString openDeclared = BmString("Open as ") << bodyPart->MimeType();
 				BAlert* alert = new BAlert(

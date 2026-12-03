@@ -89,6 +89,7 @@ public:
 	void SetBodyText(const BmString& utf8Text, const BmString& charset);
 	bool IsText() const;
 	bool IsPlainText() const;
+	bool IsHtml() const;
 	bool ShouldBeShownInline() const;
 	entry_ref WriteToTempFile(BmString filename = "");
 	void WriteToFile(BFile& file);
@@ -144,6 +145,7 @@ private:
 	int32 EstimateEncodedSize();
 	void ConstructBodyForSending(BmStringOBuf& msgText);
 	void AddParsingError(const BmString& errStr) const;
+	BmString SniffCharset(const BmString& bytes) const;
 
 	bool mIsMultiPart;
 	BmContentField mContentType;
@@ -163,6 +165,8 @@ private:
 	mutable BmString mSuggestedCharset;
 	mutable bool mHadErrorDuringConversion;
 	mutable BmString mParsingErrors;
+	// the Content-Type carries a usable charset parameter
+	bool mCharsetDeclared;
 
 	entry_ref mEntryRef;
 
@@ -193,12 +197,17 @@ public:
 	// native methods:
 	void ParseMail();
 	bool HasAttachments() const;
+	bool HasPartsBesidesTextBody() const;
 	void AddAttachmentFromRef(const entry_ref* ref, const BmString& defaultCharset);
 	void PruneUnneededMultiParts();
 	int32 EstimateEncodedSize();
 	bool ConstructBodyForSending(BmStringOBuf& msgText);
 	void SetEditableText(const BmString& utf8Text, const BmString& charset);
 	const BmString& DefaultCharset() const;
+	BmRef<BmBodyPart> HtmlTextBody() const;
+	BmRef<BmBodyPart> FindPartByContentId(const BmString& contentId) const;
+	static BmBodyPart* AlternativeGroupOf(BmBodyPart* part);
+	bool IsRenderedWithHtmlBody(const BmBodyPart* part) const;
 
 	//	overrides of listmodel base:
 	bool StartJob();

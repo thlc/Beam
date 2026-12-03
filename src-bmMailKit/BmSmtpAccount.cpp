@@ -13,6 +13,7 @@
 #include "BmBasics.h"
 #include "BmLogHandler.h"
 #include "BmMailQuery.h"
+#include "BmPasswordStore.h"
 #include "BmRosterBase.h"
 #include "BmSmtpAccount.h"
 #include "BmUtil.h"
@@ -29,7 +30,6 @@ const char* const BmSmtpAccount::MSG_DOMAIN = "bm:domain";
 const char* const BmSmtpAccount::MSG_ENCRYPTION_TYPE = "bm:encryptionType";
 const char* const BmSmtpAccount::MSG_AUTH_METHOD = "bm:authmethod";
 const char* const BmSmtpAccount::MSG_PORT_NR = "bm:portnr";
-const char* const BmSmtpAccount::MSG_ACC_FOR_SAP = "bm:accForSmtpAfterPop";
 const char* const BmSmtpAccount::MSG_STORE_PWD = "bm:storepwd";
 const char* const BmSmtpAccount::MSG_CLIENT_CERT = "bm:clientcert";
 const char* const BmSmtpAccount::MSG_ACCEPTED_CERT = "bm:acccert";
@@ -41,7 +41,6 @@ const char* const BmSmtpAccount::ENCR_TLS = "TLS";
 const char* const BmSmtpAccount::ENCR_SSL = "SSL";
 
 const char* const BmSmtpAccount::AUTH_AUTO = "<auto>";
-const char* const BmSmtpAccount::AUTH_SMTP_AFTER_POP = "SMTP-AFTER-POP";
 const char* const BmSmtpAccount::AUTH_PLAIN = "PLAIN";
 const char* const BmSmtpAccount::AUTH_LOGIN = "LOGIN";
 const char* const BmSmtpAccount::AUTH_CRAM_MD5 = "CRAM-MD5";
@@ -55,6 +54,8 @@ const char* const BmSmtpAccount::MSG_REF = "ref";
 \*------------------------------------------------------------------------------*/
 BmSmtpAccount::BmSmtpAccount(const char* name, BmSmtpAccountList* model)
 	: inherited(name, model, (BmListModelItem*)NULL),
+	  mHadPlaintextPwd(false),
+	  mPwdInSettings(false),
 	  mPortNr(25),
 	  mPortNrString("25"),
 	  mPwdStoredOnDisk(false),
@@ -82,11 +83,15 @@ BmSmtpAccount::BmSmtpAccount(BMessage* archive, BmSmtpAccountList* model)
 	mPortNr = FindMsgInt16(archive, MSG_PORT_NR);
 	mPortNrString << (uint32)mPortNr;
 	mPwdStoredOnDisk = FindMsgBool(archive, MSG_STORE_PWD);
+	mHadPlaintextPwd = mPassword.Length() > 0;
+	mPwdInSettings = false;
+	if (!mHadPlaintextPwd && mPwdStoredOnDisk)
+		mPassword = BmPasswordStore::Get(BmPasswordStore::KIND_SMTP, Key());
 	mClientCertificate = archive->FindString(MSG_CLIENT_CERT);
 	mAcceptedCertID = archive->FindString(MSG_ACCEPTED_CERT);
-	if (version > 1) {
-		mAccForSmtpAfterPop = FindMsgString(archive, MSG_ACC_FOR_SAP);
-	}
+	if (mAuthMethod == "SMTP-AFTER-POP")
+		// POP3 (and with it SMTP-after-POP) is no longer supported:
+		mAuthMethod = AUTH_AUTO;
 	if (version <= 4) {
 		if (mAuthMethod.Length() && mAuthMethod[0] != '<')
 			mAuthMethod.ToUpper();
@@ -121,28 +126,16 @@ BmSmtpAccount::Archive(BMessage* archive, bool deep) const
 {
 	status_t ret = inherited::Archive(archive, deep) || archive->AddString(MSG_NAME, Key().String())
 				   || archive->AddString(MSG_USERNAME, mUsername.String())
-				   || archive->AddString(MSG_PASSWORD, mPassword.String())
+				   || archive->AddString(MSG_PASSWORD, mPwdInSettings ? mPassword.String() : "")
 				   || archive->AddString(MSG_SMTP_SERVER, mSMTPServer.String())
 				   || archive->AddString(MSG_DOMAIN, mDomainToAnnounce.String())
 				   || archive->AddString(MSG_ENCRYPTION_TYPE, mEncryptionType.String())
 				   || archive->AddString(MSG_AUTH_METHOD, mAuthMethod.String())
 				   || archive->AddInt16(MSG_PORT_NR, mPortNr)
 				   || archive->AddBool(MSG_STORE_PWD, mPwdStoredOnDisk)
-				   || archive->AddString(MSG_ACC_FOR_SAP, mAccForSmtpAfterPop.String())
 				   || archive->AddString(MSG_CLIENT_CERT, mClientCertificate.String())
 				   || archive->AddString(MSG_ACCEPTED_CERT, mAcceptedCertID.String());
 	return ret;
-}
-
-/*------------------------------------------------------------------------------*\
-	NeedsAuthViaPopServer()
-		-	determines if this SMTP-account requires authentication through a
-			corresponding POP-server
-\*------------------------------------------------------------------------------*/
-bool
-BmSmtpAccount::NeedsAuthViaPopServer()
-{
-	return mAuthMethod.ICompare(AUTH_SMTP_AFTER_POP) == 0;
 }
 
 /*------------------------------------------------------------------------------*\
@@ -159,14 +152,9 @@ BmSmtpAccount::SanityCheck(BmString& complaint, BmString& fieldName) const
 		fieldName = "smtpserver";
 		return false;
 	}
-	if ((mAuthMethod != AUTH_NONE && mAuthMethod != AUTH_SMTP_AFTER_POP) && !mUsername.Length()) {
+	if (mAuthMethod != AUTH_NONE && !mUsername.Length()) {
 		complaint = "Please enter a username to use during authentication.";
 		fieldName = "username";
-		return false;
-	}
-	if (mAuthMethod == AUTH_SMTP_AFTER_POP && !mAccForSmtpAfterPop.Length()) {
-		complaint = "Please select a pop-account to be used for authentication.";
-		fieldName = "pop-account";
 		return false;
 	}
 	if (mPortNr <= 0) {
@@ -227,7 +215,6 @@ BmSmtpAccount::GetSupportedAuthTypes(vector<BmString>& outList) const
 	outList.push_back(AUTH_AUTO);
 	outList.push_back(AUTH_CRAM_MD5);
 	outList.push_back(AUTH_DIGEST_MD5);
-	outList.push_back(AUTH_SMTP_AFTER_POP);
 	outList.push_back(AUTH_PLAIN);
 	outList.push_back(AUTH_LOGIN);
 	outList.push_back(AUTH_NONE);
@@ -304,6 +291,76 @@ BmSmtpAccountList::InstantiateItem(BMessage* archive)
 	BM_LOG3(BM_LogMailTracking, BmString("SmtpAccount <")
 									<< newAcc->Name() << "," << newAcc->Key() << "> read");
 	AddItemToList(newAcc);
+}
+
+/*------------------------------------------------------------------------------*\
+	StartJob()
+		-	loads the accounts; passwords found in the settings file (older
+			Beamap or Beam) are moved to the keystore right away
+\*------------------------------------------------------------------------------*/
+bool
+BmSmtpAccountList::StartJob()
+{
+	bool ok = inherited::StartJob();
+	bool hadPlaintext = false;
+	{
+		BmAutolockCheckGlobal lock(mModelLocker);
+		if (!lock.IsLocked())
+			BM_THROW_RUNTIME(ModelNameNC() << ": Unable to get lock");
+		BmModelItemMap::const_iterator iter;
+		mKnownAccounts.clear();
+		for (iter = begin(); iter != end(); ++iter) {
+			BmSmtpAccount* acc = dynamic_cast<BmSmtpAccount*>(iter->second.Get());
+			if (acc)
+				mKnownAccounts.insert(acc->Name());
+			if (acc && acc->HadPlaintextPassword()) {
+				acc->ForgetPlaintextPassword();
+				hadPlaintext = true;
+			}
+		}
+	}
+	if (ok && hadPlaintext)
+		Store();
+	return ok;
+}
+
+/*------------------------------------------------------------------------------*\
+	Store()
+		-	syncs remembered passwords with the keystore, then stores the list
+		-	only keys of accounts known to this list are touched, so another
+			settings set (e.g. a test setup) never removes foreign keys
+\*------------------------------------------------------------------------------*/
+bool
+BmSmtpAccountList::Store()
+{
+	{
+		BmAutolockCheckGlobal lock(mModelLocker);
+		if (!lock.IsLocked())
+			BM_THROW_RUNTIME(ModelNameNC() << ": Unable to get lock");
+		std::set<BmString> current;
+		BmModelItemMap::const_iterator iter;
+		for (iter = begin(); iter != end(); ++iter) {
+			BmSmtpAccount* acc = dynamic_cast<BmSmtpAccount*>(iter->second.Get());
+			if (!acc)
+				continue;
+			current.insert(acc->Name());
+			bool keep = false;
+			if (acc->PwdStoredOnDisk() && acc->Password().Length())
+				keep = BmPasswordStore::Set(BmPasswordStore::KIND_SMTP, acc->Name(), acc->Password())
+					!= B_OK;
+			else
+				BmPasswordStore::Remove(BmPasswordStore::KIND_SMTP, acc->Name());
+			acc->KeepPasswordInSettings(keep);
+		}
+		// accounts removed or renamed since the last load/store:
+		std::set<BmString>::const_iterator name;
+		for (name = mKnownAccounts.begin(); name != mKnownAccounts.end(); ++name) {
+			if (current.find(*name) == current.end())
+				BmPasswordStore::Remove(BmPasswordStore::KIND_SMTP, *name);
+		}
+		mKnownAccounts = current;
+	}
+	return inherited::Store();
 }
 
 /*------------------------------------------------------------------------------*\

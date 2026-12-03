@@ -9,6 +9,8 @@
 #ifndef _BmMailFolderList_h
 #define _BmMailFolderList_h
 
+#include <vector>
+
 #include "BmMailKit.h"
 
 #include <sys/stat.h>
@@ -47,6 +49,14 @@ public:
 	void QueryForSpecialMails();
 	BmRef<BmMailRef> FindMailRefByKey(const node_ref& nref);
 	BmRef<BmMailFolder> FindMailFolderBySubPath(const BmString& subPath);
+	// Trash and spam folders are left out of new-mail counts; to be called
+	// whenever accounts or their server folders may have changed
+	void UpdateCountExclusions();
+	// the same in a thread of its own (it waits for locks); calls made
+	// while one runs are merged into one more run
+	void UpdateCountExclusionsAsync();
+	// sub-paths of the folders excluded by the last UpdateCountExclusions()
+	std::vector<BmString> CountExclusions();
 	//
 	void InitializeItems();
 	int InitializeSubFolders(BmMailFolder* folder, int level);
@@ -80,6 +90,7 @@ private:
 	// the following members will NOT be archived at all:
 	BQuery mSpecialMailQuery;
 	bool mMailboxPathHasChanged;
+	std::vector<BmString> mCountExclusions;
 
 	// Hide copy-constructor and assignment:
 	BmMailFolderList(const BmMailFolderList&);
