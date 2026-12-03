@@ -14,6 +14,7 @@
 #include <layout.h>
 
 #include "BmDividable.h"
+#include "BmString.h"
 #include "BmGuiBase.h"
 
 class HGroup;
@@ -32,6 +33,8 @@ public:
 	void MakeEmpty();
 	void MarkItem(const char* label);
 	void ClearMark();
+	// "a/b/c" for an item in a nested submenu of this control
+	BmString ItemPath(BMenuItem* item);
 
 	// overrides:
 	void SetEnabled(bool enabled);

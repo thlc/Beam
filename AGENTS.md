@@ -191,6 +191,13 @@ traffic is logged at Recv log level 2, with credentials hidden.
   mail: the `BmBodyFormatSwitch` left of the horizontal scroll bar
   (`BmMailViewContainer::ShowBottomView`), the context menu, the Message menu.
 
+## Start folder
+
+Pref `StartFolder` (General > "Folder to show at start"): folder sub-path below
+the mailbox root (`<account>/INBOX`), as for the account Home folder.
+`BmMailFolderView::JobIsDone` selects it (expanding collapsed parents), else the
+folder selected at the last clean quit.
+
 ## Security
 
 - Encryption `<auto>` uses STARTTLS when offered and refuses to connect

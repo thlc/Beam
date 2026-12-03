@@ -495,6 +495,7 @@ BmPrefs::InitDefaults(BMessage& defaultsMsg)
 	defaultsMsg.AddBool("UseDocumentResizer", true);
 	defaultsMsg.AddBool("UseSwatchTimeInRefView", false);
 	defaultsMsg.AddString("Workspace", "Current");
+	defaultsMsg.AddString("StartFolder", "");
 }
 
 /*------------------------------------------------------------------------------*\

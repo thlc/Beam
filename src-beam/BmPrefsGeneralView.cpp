@@ -46,6 +46,7 @@ class BRect;
 #include "BmMailFolderList.h"
 #include "BmMailFolderView.h"
 #include "BmMenuControl.h"
+#include "BmMenuController.h"
 #include "BmPrefs.h"
 #include "BmPrefsGeneralView.h"
 #include "BmResources.h"
@@ -77,6 +78,11 @@ BmPrefsGeneralView::BmPrefsGeneralView()
 					new Space(minimax(0, 10, 0, 10)),
 					mMailViewFormatControl
 					= new BmMenuControl("Show mails as:", new BPopUpMenu("")),
+					new Space(minimax(0, 10, 0, 10)),
+					mStartFolderControl = new BmMenuControl("Folder to show at start:",
+						new BmMenuController("", this, new BMessage(BM_START_FOLDER_SELECTED),
+							&BmGuiRosterBase::RebuildFolderMenu,
+							BM_MC_SKIP_FIRST_LEVEL | BM_MC_ADD_NONE_ITEM)),
 					new Space(minimax(0, 10, 0, 10)),
 					mListviewLikeTrackerControl = new BmCheckControl("Simulate Tracker's list view",
 						new BMessage(BM_LISTVIEW_LIKE_TRACKER_CHANGED), this,
@@ -118,6 +124,7 @@ BmPrefsGeneralView::~BmPrefsGeneralView()
 	TheBubbleHelper->SetHelp(mToolbarLabelControl, NULL);
 	TheBubbleHelper->SetHelp(mIconsetControl, NULL);
 	TheBubbleHelper->SetHelp(mMailViewFormatControl, NULL);
+	TheBubbleHelper->SetHelp(mStartFolderControl, NULL);
 }
 
 /*------------------------------------------------------------------------------*\
@@ -228,6 +235,10 @@ BmPrefsGeneralView::Initialize()
 		"used to track readers) stays blocked unless you load it for\n"
 		"a mail or trust its sender (see 'Remote content').");
 
+	TheBubbleHelper->SetHelp(mStartFolderControl,
+		"The folder selected when Beamap starts.\n"
+		"<none>: the folder that was selected when Beamap was last quit.");
+
 	const char* formats[] = {"Plain text", "HTML", NULL};
 	for (int32 i = 0; formats[i]; ++i) {
 		AddItemToMenu(mMailViewFormatControl->Menu(),
@@ -287,6 +298,9 @@ BmPrefsGeneralView::Update()
 	MarkIconset();
 	mMailViewFormatControl->MarkItem(
 		ThePrefs->GetBool("PreferHtmlPart", false) ? "HTML" : "Plain text");
+	BmString startFolder = ThePrefs->GetString("StartFolder", "");
+	mStartFolderControl->MarkItem(
+		startFolder.Length() ? startFolder.String() : BM_NoItemLabel.String());
 	mListviewLikeTrackerControl->SetValueSilently(ThePrefs->GetBool("ListviewLikeTracker", false));
 	mShowTooltipsControl->SetValueSilently(ThePrefs->GetBool("ShowTooltips", true));
 }
@@ -386,6 +400,20 @@ BmPrefsGeneralView::MessageReceived(BMessage* msg)
 					ThePrefs->SetBool("PreferHtmlPart", BmString(item->Label()) == "HTML");
 					NoticeChange();
 				}
+				break;
+			}
+			case BM_START_FOLDER_SELECTED:
+			{
+				BMenuItem* item = NULL;
+				void* ptr;
+				if (msg->FindPointer("source", &ptr) == B_OK)
+					item = static_cast<BMenuItem*>(ptr);
+				BmString path = mStartFolderControl->ItemPath(item);
+				if (path == BM_NoItemLabel)
+					path.Truncate(0);
+				ThePrefs->SetString("StartFolder", path);
+				mStartFolderControl->MarkItem(path.Length() ? path.String() : BM_NoItemLabel.String());
+				NoticeChange();
 				break;
 			}
 			case BM_WORKSPACE_SELECTED:

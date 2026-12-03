@@ -1,5 +1,11 @@
 change-history of Beamap (fork of Beam with native IMAP):
 
+< 2026-12-03: Beamap 2.0.2 >
+
+	*	preferences, General: "Folder to show at start" selects a fixed folder
+		(e.g. an account's INBOX) when Beamap starts, instead of the folder
+		selected when it was last quit
+
 < 2026-12-03: Beamap 2.0.1 >
 
 	*	only one Beamap runs at a time, whichever copy is started; starting

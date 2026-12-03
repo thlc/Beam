@@ -111,6 +111,25 @@ BmMenuControl::MarkItem(const char* label)
 }
 
 /*------------------------------------------------------------------------------*\
+	ItemPath( item)
+		-
+\*------------------------------------------------------------------------------*/
+BmString
+BmMenuControl::ItemPath(BMenuItem* item)
+{
+	BmString path;
+	BMenu* currMenu = item ? item->Menu() : NULL;
+	while (currMenu && item && item != MenuItem()) {
+		if (path.Length())
+			path.Prepend("/");
+		path.Prepend(item->Label());
+		item = currMenu->Superitem();
+		currMenu = currMenu->Supermenu();
+	}
+	return path;
+}
+
+/*------------------------------------------------------------------------------*\
 	( )
 		-
 \*------------------------------------------------------------------------------*/

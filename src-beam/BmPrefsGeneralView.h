@@ -32,7 +32,8 @@ class BmPrefsGeneralView : public BmPrefsView {
 		BM_WORKSPACE_SELECTED = 'bmWS',
 		BM_TOOLBAR_LABEL_SELECTED = 'bmTL',
 		BM_LISTVIEW_LIKE_TRACKER_CHANGED = 'bmLT',
-		BM_MAIL_VIEW_FORMAT_SELECTED = 'bmMF'
+		BM_MAIL_VIEW_FORMAT_SELECTED = 'bmMF',
+		BM_START_FOLDER_SELECTED = 'bmSF'
 	};
 
 public:
@@ -67,6 +68,7 @@ private:
 	BmMenuControl* mToolbarLabelControl;
 	BmMenuControl* mIconsetControl;
 	BmMenuControl* mMailViewFormatControl;
+	BmMenuControl* mStartFolderControl;
 
 	MButton* mMailboxButton;
 

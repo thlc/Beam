@@ -709,17 +709,7 @@ BmPrefsRecvMailView::MessageReceived(BMessage* msg)
 					item = static_cast<BMenuItem*>(ptr);
 				mHomeFolderControl->ClearMark();
 				if (item) {
-					BMenuItem* currItem = item;
-					BMenu* currMenu = item->Menu();
-					BmString path;
-					while (currMenu && currItem && currItem != mHomeFolderControl->MenuItem()) {
-						if (!path.Length())
-							path.Prepend(BmString(currItem->Label()));
-						else
-							path.Prepend(BmString(currItem->Label()) << "/");
-						currItem = currMenu->Superitem();
-						currMenu = currMenu->Supermenu();
-					}
+					BmString path = mHomeFolderControl->ItemPath(item);
 					mCurrAcc->HomeFolder(path);
 					mHomeFolderControl->MarkItem(path.String());
 				} else {

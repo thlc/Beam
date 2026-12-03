@@ -9,6 +9,8 @@
 #include <Alert.h>
 #include <MenuItem.h>
 #include <PopUpMenu.h>
+
+#include <vector>
 #include "BmString.h"
 
 #include "TextEntryAlert.h"
@@ -417,14 +419,47 @@ void
 BmMailFolderView::JobIsDone(bool completed)
 {
 	inherited::JobIsDone(completed);
+	BmString startFolder = ThePrefs->GetString("StartFolder", "");
+	if (startFolder.Length() && TheMailFolderList) {
+		BmRef<BmMailFolder> folder = TheMailFolderList->FindMailFolderBySubPath(startFolder);
+		if (folder && SelectFolder(folder.Get()))
+			return;
+	}
 	if (mLastActiveKey.Length()) {
 		BmRef<BmDataModel> modelRef(DataModel());
 		BmListModel* listModel = dynamic_cast<BmListModel*>(modelRef.Get());
-		BmRef<BmListModelItem> item = listModel->FindItemByKey(mLastActiveKey);
-		BmListViewItem* viewItem = FindViewItemFor(item.Get());
-		if (viewItem)
-			Select(IndexOf(viewItem));
+		if (listModel) {
+			BmRef<BmListModelItem> item = listModel->FindItemByKey(mLastActiveKey);
+			SelectFolder(item.Get());
+		}
 	}
+}
+
+/*------------------------------------------------------------------------------*\
+	SelectFolder( folder)
+		-	expands the collapsed parents of the folder first, as a hidden item
+			cannot be selected
+\*------------------------------------------------------------------------------*/
+bool
+BmMailFolderView::SelectFolder(BmListModelItem* folder)
+{
+	if (!folder)
+		return false;
+	std::vector<BmListModelItem*> parents;
+	for (BmListModelItem* p = folder->Parent().Get(); p; p = p->Parent().Get())
+		parents.push_back(p);
+	for (auto it = parents.rbegin(); it != parents.rend(); ++it) {
+		BmListViewItem* parentItem = FindViewItemFor(*it);
+		if (parentItem && !parentItem->IsExpanded())
+			Expand(parentItem);
+	}
+	BmListViewItem* viewItem = FindViewItemFor(folder);
+	int32 index = viewItem ? IndexOf(viewItem) : -1;
+	if (index < 0)
+		return false;
+	Select(index);
+	ScrollToSelection();
+	return true;
 }
 
 /*------------------------------------------------------------------------------*\

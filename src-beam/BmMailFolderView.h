@@ -101,6 +101,7 @@ private:
 	static int16 nArchiveVersion;
 
 	BmRef<BmMailFolder> CurrentFolder(void) const;
+	bool SelectFolder(BmListModelItem* folder);
 
 	BmMailRefView* mPartnerMailRefView;
 
