@@ -403,6 +403,7 @@ BmPrefs::InitDefaults(BMessage& defaultsMsg)
 	defaultsMsg.AddString("AutoCharsetsOutbound", "us-ascii,default,iso-2022-jp,utf-8");
 	defaultsMsg.AddBool("AvoidPrefsSanityChecks", false);
 	defaultsMsg.AddBool("BeepWhenNewMailArrived", true);
+	defaultsMsg.AddBool("NotifyWhenNewMailArrived", true);
 	defaultsMsg.AddBool("CacheRefsInMem", false);
 	defaultsMsg.AddBool("CacheRefsOnDisk", true);
 	defaultsMsg.AddBool("CloseViewWinAfterMailAction", true);

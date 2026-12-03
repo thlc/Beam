@@ -1,5 +1,14 @@
 change-history of Beamap (fork of Beam with native IMAP):
 
+< 2026-12-03: Beamap 2.0.3 >
+
+	*	a desktop notification announces new mail in an IMAP inbox (sender and
+		subject, or the number of new mails); a click brings Beamap to the
+		front
+	*	preferences, General: "Play sound when new mail arrives" and "Show
+		notification when new mail arrives" (both on by default); the sound
+		could not be turned off before
+
 < 2026-12-03: Beamap 2.0.2 >
 
 	*	preferences, General: "Folder to show at start" selects a fixed folder

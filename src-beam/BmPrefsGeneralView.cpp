@@ -92,6 +92,13 @@ BmPrefsGeneralView::BmPrefsGeneralView()
 					= new BmCheckControl("Show tooltips for toolbar buttons and prefs",
 						new BMessage(BM_SHOW_TOOLTIPS_CHANGED), this,
 						ThePrefs->GetBool("ShowTooltips", true)),
+					mBeepNewMailControl = new BmCheckControl("Play sound when new mail arrives",
+						new BMessage(BM_BEEP_NEW_MAIL_CHANGED), this,
+						ThePrefs->GetBool("BeepWhenNewMailArrived", true)),
+					mNotifyNewMailControl
+					= new BmCheckControl("Show notification when new mail arrives",
+						new BMessage(BM_NOTIFY_NEW_MAIL_CHANGED), this,
+						ThePrefs->GetBool("NotifyWhenNewMailArrived", true)),
 					0)),
 			new MBorder(M_LABELED_BORDER, 10, (char*)"Toolbar options",
 				new VGroup(mToolbarLabelControl
@@ -121,6 +128,8 @@ BmPrefsGeneralView::~BmPrefsGeneralView()
 	TheBubbleHelper->SetHelp(mWorkspaceControl, NULL);
 	TheBubbleHelper->SetHelp(mListviewLikeTrackerControl, NULL);
 	TheBubbleHelper->SetHelp(mShowTooltipsControl, NULL);
+	TheBubbleHelper->SetHelp(mBeepNewMailControl, NULL);
+	TheBubbleHelper->SetHelp(mNotifyNewMailControl, NULL);
 	TheBubbleHelper->SetHelp(mToolbarLabelControl, NULL);
 	TheBubbleHelper->SetHelp(mIconsetControl, NULL);
 	TheBubbleHelper->SetHelp(mMailViewFormatControl, NULL);
@@ -221,6 +230,12 @@ BmPrefsGeneralView::Initialize()
 		"Checking this makes Beamap show a small \n"
 		"info window (just like this one) when the \n"
 		"mouse pointer hovers over a GUI item.");
+	TheBubbleHelper->SetHelp(mBeepNewMailControl,
+		"If checked, Beamap plays the system sound \"New E-mail\"\n"
+		"when unread mail arrives in an IMAP inbox.");
+	TheBubbleHelper->SetHelp(mNotifyNewMailControl,
+		"If checked, Beamap shows a desktop notification\n"
+		"when unread mail arrives in an IMAP inbox.");
 	TheBubbleHelper->SetHelp(mToolbarLabelControl,
 		"Here you can select if and where the label\n"
 		"shall be shown inside a toolbar button");
@@ -303,6 +318,8 @@ BmPrefsGeneralView::Update()
 		startFolder.Length() ? startFolder.String() : BM_NoItemLabel.String());
 	mListviewLikeTrackerControl->SetValueSilently(ThePrefs->GetBool("ListviewLikeTracker", false));
 	mShowTooltipsControl->SetValueSilently(ThePrefs->GetBool("ShowTooltips", true));
+	mBeepNewMailControl->SetValueSilently(ThePrefs->GetBool("BeepWhenNewMailArrived", true));
+	mNotifyNewMailControl->SetValueSilently(ThePrefs->GetBool("NotifyWhenNewMailArrived", true));
 }
 
 /*------------------------------------------------------------------------------*\
@@ -369,6 +386,18 @@ BmPrefsGeneralView::MessageReceived(BMessage* msg)
 			{
 				ThePrefs->SetBool("ShowTooltips", mShowTooltipsControl->Value());
 				TheBubbleHelper->EnableHelp(mShowTooltipsControl->Value());
+				NoticeChange();
+				break;
+			}
+			case BM_BEEP_NEW_MAIL_CHANGED:
+			{
+				ThePrefs->SetBool("BeepWhenNewMailArrived", mBeepNewMailControl->Value());
+				NoticeChange();
+				break;
+			}
+			case BM_NOTIFY_NEW_MAIL_CHANGED:
+			{
+				ThePrefs->SetBool("NotifyWhenNewMailArrived", mNotifyNewMailControl->Value());
 				NoticeChange();
 				break;
 			}

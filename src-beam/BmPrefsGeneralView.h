@@ -33,7 +33,9 @@ class BmPrefsGeneralView : public BmPrefsView {
 		BM_TOOLBAR_LABEL_SELECTED = 'bmTL',
 		BM_LISTVIEW_LIKE_TRACKER_CHANGED = 'bmLT',
 		BM_MAIL_VIEW_FORMAT_SELECTED = 'bmMF',
-		BM_START_FOLDER_SELECTED = 'bmSF'
+		BM_START_FOLDER_SELECTED = 'bmSF',
+		BM_BEEP_NEW_MAIL_CHANGED = 'bmBN',
+		BM_NOTIFY_NEW_MAIL_CHANGED = 'bmNN'
 	};
 
 public:
@@ -64,6 +66,8 @@ private:
 
 	BmCheckControl* mShowTooltipsControl;
 	BmCheckControl* mListviewLikeTrackerControl;
+	BmCheckControl* mBeepNewMailControl;
+	BmCheckControl* mNotifyNewMailControl;
 	BmMenuControl* mWorkspaceControl;
 	BmMenuControl* mToolbarLabelControl;
 	BmMenuControl* mIconsetControl;

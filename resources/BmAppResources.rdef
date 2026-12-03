@@ -4,12 +4,12 @@ resource app_flags B_EXCLUSIVE_LAUNCH;
 resource app_version {
 	major  = 2,
 	middle = 0,
-	minor  = 2,
+	minor  = 3,
 
 	variety = B_APPV_FINAL,
 	internal = 0,
 
-	short_info = "2.0.2",
+	short_info = "2.0.3",
 	long_info = "Beamap: Beam with native IMAP"
 };
 

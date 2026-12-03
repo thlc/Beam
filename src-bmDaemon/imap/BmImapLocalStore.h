@@ -9,6 +9,7 @@
 #include <Node.h>
 
 #include <map>
+#include <mutex>
 #include <set>
 #include <string>
 
@@ -53,8 +54,9 @@ public:
 
 	static std::string LocalIdFor(const node_ref& nref);
 
-	// number of unread mails added to the INBOX since the last call
-	int32 TakeNewMailCount();
+	// number of unread mails added to the INBOX since the last call;
+	// from/subject are those of the last one
+	int32 TakeNewMail(BmString& from, BmString& subject);
 
 	// sub-path (relative to the mailbox root) of a mailbox mirror
 	BmString SubPathFor(const imap::MailboxInfo& info) const { return SubPathFor(mRoot, info); }
@@ -76,7 +78,10 @@ private:
 	BmString mLogName;
 	std::map<std::string, entry_ref> mRefs;		  // local id -> current location
 	std::map<std::string, BmString> mMailboxPaths;  // wire name -> sub-path
+	std::mutex mNewMailLock;
 	int32 mNewMailCount;
+	BmString mNewMailFrom;
+	BmString mNewMailSubject;
 	// folders whose files were removed or moved: Beam's node monitor may
 	// drop events under load, their ref lists are re-read on Commit()
 	std::set<std::string> mTouchedFolders;

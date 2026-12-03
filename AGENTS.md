@@ -92,6 +92,10 @@ BmImapSessionManager (src-bmDaemon/imap) ── one thread per account
     (abort flag down to the transport and `BmNetEndpoint`). Session threads
     are joined outside the manager lock.
   - An `AuthError` waits for the user (Wake after the prefs are saved).
+  - Unread mail added to INBOX: once the session is idle, the system sound
+    "New E-mail" (pref `BeepWhenNewMailArrived`) and a `BNotification` per
+    account (`NotifyWhenNewMailArrived`, sender and subject for one mail, a
+    count otherwise, replaced by the next one). Both in prefs General.
 - **Flags ↔ status**: `BmImapFlagsForStatus` / `BmStatusForImapFlags` in
   `BmImapBridge.cpp`.
   - `\Seen`, `\Answered` and `\Draft` map onto the single-valued

@@ -8,6 +8,7 @@
 #include <FindDirectory.h>
 #include <Beep.h>
 #include <Message.h>
+#include <Notification.h>
 
 #include "BmImapAccount.h"
 #include "BmMail.h"
@@ -21,6 +22,23 @@
 #include "ImapUtil.h"
 
 BmImapSessionManager* TheImapSessionManager = NULL;
+
+static void
+NotifyNewMail(const BmString& account, int32 count, const BmString& from, const BmString& subject)
+{
+	BmString content;
+	if (count == 1)
+		content << from << ": " << subject;
+	else
+		content << count << " new mails";
+	BNotification notification(B_INFORMATION_NOTIFICATION);
+	notification.SetGroup("Beamap");
+	notification.SetTitle(account.String());
+	notification.SetContent(content.String());
+	notification.SetMessageID((BmString("beamap-newmail-") << account).String());
+	notification.SetOnClickApp("application/x-vnd.beamap");
+	notification.Send();
+}
 
 struct BmImapSessionManager::Context {
 	BmString account;
@@ -133,10 +151,14 @@ BmImapSessionManager::ReportStatus(Context* ctx, const imap::Session::Status& st
 	if (status.state == imap::Session::FAILED || status.state == imap::Session::AUTH_FAILED)
 		BmLogHandler::Log(ctx->logName, text);
 	if (status.state == imap::Session::IDLE || status.state == imap::Session::WAITING) {
-		int32 newMails = ctx->store->TakeNewMailCount();
+		BmString from, subject;
+		int32 newMails = ctx->store->TakeNewMail(from, subject);
 		if (newMails > 0) {
 			BmLogHandler::Log(ctx->logName, BmString("") << newMails << " new mail(s)");
-			system_beep("New E-mail");
+			if (ThePrefs->GetBool("BeepWhenNewMailArrived", true))
+				system_beep("New E-mail");
+			if (ThePrefs->GetBool("NotifyWhenNewMailArrived", true))
+				NotifyNewMail(ctx->account, newMails, from, subject);
 		}
 	}
 	BMessage msg(BM_IMAP_STATUS);

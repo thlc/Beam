@@ -20,6 +20,7 @@
 #include "BmMail.h"
 #include "BmMailFolder.h"
 #include "BmMailFolderList.h"
+#include "BmMailHeader.h"
 #include "BmMailRef.h"
 #include "BmPrefs.h"
 #include "BmStorageUtil.h"
@@ -55,9 +56,16 @@ BmImapLocalStore::BmImapLocalStore(
 }
 
 int32
-BmImapLocalStore::TakeNewMailCount()
+BmImapLocalStore::TakeNewMail(BmString& from, BmString& subject)
 {
-	return atomic_get_and_set(&mNewMailCount, 0);
+	std::lock_guard<std::mutex> lock(mNewMailLock);
+	int32 count = mNewMailCount;
+	from = mNewMailFrom;
+	subject = mNewMailSubject;
+	mNewMailCount = 0;
+	mNewMailFrom.Truncate(0);
+	mNewMailSubject.Truncate(0);
+	return count;
 }
 
 std::string
@@ -362,8 +370,13 @@ BmImapLocalStore::AddMessage(const std::string& wireName, uint32_t uidValidity, 
 		throw imap::Error("could not store message in " + std::string(subPath.String()));
 	std::string id = LocalIdFor(mail->MailRef()->NodeRef());
 	mRefs[id] = mail->MailRef()->EntryRef();
-	if (wireName == "INBOX" && !(flags & imap::FLAG_SEEN))
-		atomic_add(&mNewMailCount, 1);
+	if (wireName == "INBOX" && !(flags & imap::FLAG_SEEN)) {
+		std::lock_guard<std::mutex> lock(mNewMailLock);
+		mNewMailCount++;
+		BmAddress from = mail->Header()->GetAddressList(BM_FIELD_FROM).FirstAddress();
+		mNewMailFrom = from.HasPhrase() ? from.Phrase() : from.AddrSpec();
+		mNewMailSubject = mail->GetFieldVal(BM_FIELD_SUBJECT);
+	}
 	return id;
 }
 
